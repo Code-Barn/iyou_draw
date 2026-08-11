@@ -1,0 +1,64 @@
+import json
+
+from django.http import HttpResponseBadRequest, JsonResponse
+from django.shortcuts import get_object_or_404, render
+from django.views.decorators.http import require_http_methods
+
+from .models import CanvasProject
+
+
+def studio(request, pk=None):
+    project = None
+    if pk is not None:
+        project = get_object_or_404(CanvasProject, pk=pk)
+    return render(request, "canvas/studio.html", {"project": project})
+
+
+@require_http_methods(["POST"])
+def project_save(request):
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, TypeError):
+        return HttpResponseBadRequest("Invalid JSON payload.")
+
+    title = str(payload.get("title") or "Untitled Collage")[:200]
+    try:
+        width = int(payload["width"])
+        height = int(payload["height"])
+    except (KeyError, TypeError, ValueError):
+        return HttpResponseBadRequest("width and height must be integers.")
+
+    if width <= 0 or height <= 0:
+        return HttpResponseBadRequest("width and height must be positive.")
+
+    project_id = payload.get("id")
+    if project_id:
+        project = get_object_or_404(CanvasProject, pk=project_id)
+    else:
+        project = CanvasProject()
+
+    project.title = title
+    project.width = width
+    project.height = height
+    project.aspect_ratio = str(payload.get("aspect_ratio") or "")[:16]
+    project.manifest_data = payload.get("manifest_data") or {}
+    project.save()
+
+    return JsonResponse(
+        {"id": project.pk, "title": project.title, "updated_at": project.updated_at.isoformat()}
+    )
+
+
+def project_detail(request, pk):
+    project = get_object_or_404(CanvasProject, pk=pk)
+    return JsonResponse(
+        {
+            "id": project.pk,
+            "title": project.title,
+            "width": project.width,
+            "height": project.height,
+            "aspect_ratio": project.aspect_ratio,
+            "manifest_data": project.manifest_data,
+            "updated_at": project.updated_at.isoformat(),
+        }
+    )

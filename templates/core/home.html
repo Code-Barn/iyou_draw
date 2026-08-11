@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>iyou_draw — Studio</title>
+  {% load static %}
+  <link rel="stylesheet" href="{% static 'css/studio.css' %}">
+</head>
+<body class="home">
+  <header class="home-header">
+    <h1>iyou_draw</h1>
+    <p>Multi-layer collage &amp; animated composition studio</p>
+    <a class="btn btn-primary" href="{% url 'canvas:studio' %}">New Collage</a>
+  </header>
+
+  <main class="home-grid">
+    {% for project in projects %}
+      <a class="project-card" href="{% url 'canvas:studio_project' project.pk %}">
+        <span class="project-card-title">{{ project.title }}</span>
+        <span class="project-card-meta">{{ project.width }}×{{ project.height }} · {{ project.aspect_ratio }}</span>
+        <span class="project-card-meta">{{ project.updated_at|date:"Y-m-d H:i" }}</span>
+      </a>
+    {% empty %}
+      <p class="home-empty">No projects yet — start your first collage.</p>
+    {% endfor %}
+  </main>
+</body>
+</html>

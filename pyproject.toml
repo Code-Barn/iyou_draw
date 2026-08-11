@@ -1,17 +1,24 @@
 [project]
 name = "iyou-draw"
 version = "0.1.0"
-description = "Add your description here"
+description = "Artistic visual creation & collage studio — multi-layer multimedia collages, animated GIFs, vector drawing."
 readme = "README.md"
 authors = [
     { name = "dcbyers13", email = "dcbyers13@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "django>=5.2,<6.0",
+    "pillow>=10.4",
+    "django-environ>=0.11",
+]
 
-[project.scripts]
-iyou-draw = "iyou_draw:main"
+[dependency-groups]
+dev = []
 
 [build-system]
 requires = ["uv_build>=0.12.3,<0.13.0"]
 build-backend = "uv_build"
+
+[tool.uv]
+package = false

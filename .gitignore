@@ -1,0 +1,69 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.eggs/
+*.egg-info/
+*.egg
+build/
+dist/
+wheel/
+*.whl
+
+# ---- Testing / tooling ----
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pytype/
+.pyre/
+.coverage
+.coverage.*
+htmlcov/
+.coverage.xml
+.tox/
+.nox/
+.python-version-*
+
+# ---- Django ----
+*.sqlite3
+db.sqlite3
+staticfiles/
+media/
+.env
+.env.*
+!.env.example
+
+# ---- Logs ----
+*.log
+logs/
+*.pid
+*.seed
+*.pid.lock
+
+# ---- uv ----
+.uv/
+
+# ---- OS / editors ----
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+.idea/
+.vscode/
+.fleet/
+*.swp
+*.swo
+*~
+.tern-project
+.netrwhist
+
+# ---- Editor backups ----
+*.bak

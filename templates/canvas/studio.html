@@ -1,0 +1,137 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if project %}{{ project.title }}{% else %}Untitled Collage{% endif %} — iyou_draw</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="{% static 'css/studio.css' %}">
+  <form hidden>{% csrf_token %}</form>
+</head>
+<body data-project-id="{{ project.pk|default_if_none:'' }}"
+      data-project-title="{{ project.title|default:'Untitled Collage' }}"
+      data-project-width="{{ project.width|default:1080 }}"
+      data-project-height="{{ project.height|default:1920 }}"
+      data-project-ratio="{{ project.aspect_ratio|default:'9:16' }}">
+  {{ project.manifest_data|json_script:"project-manifest" }}
+
+  <div class="studio">
+    <header class="topbar">
+      <div class="topbar-group">
+        <span class="brand">iyou_draw</span>
+        <input id="project-title" class="title-input" value="{{ project.title|default:'Untitled Collage' }}" maxlength="200">
+      </div>
+
+      <div class="topbar-group ratio-group" id="ratio-group">
+        <button class="btn btn-ratio active" data-ratio="9:16" data-w="1080" data-h="1920">9:16 Portrait</button>
+        <button class="btn btn-ratio" data-ratio="1:1" data-w="1080" data-h="1080">1:1 Square</button>
+        <button class="btn btn-ratio" data-ratio="16:9" data-w="1920" data-h="1080">16:9 Landscape</button>
+        <button class="btn btn-ratio" data-ratio="custom">Custom</button>
+        <span class="custom-size">
+          <input id="custom-w" type="number" min="16" max="8192" value="1080" placeholder="W">
+          ×
+          <input id="custom-h" type="number" min="16" max="8192" value="1080" placeholder="H">
+          <button id="apply-custom" class="btn">Apply</button>
+        </span>
+      </div>
+
+      <div class="topbar-group">
+        <button id="zoom-out" class="btn" title="Zoom out">−</button>
+        <span id="zoom-label" class="zoom-label">100%</span>
+        <button id="zoom-in" class="btn" title="Zoom in">+</button>
+        <button id="zoom-fit" class="btn" title="Fit to view">Fit</button>
+      </div>
+
+      <div class="topbar-group">
+        <button id="btn-undo" class="btn" title="Undo (Ctrl+Z)" disabled>↩ Undo</button>
+        <button id="btn-redo" class="btn" title="Redo (Ctrl+Y)" disabled>↪ Redo</button>
+      </div>
+
+      <div class="topbar-group">
+        <button id="btn-clear" class="btn btn-danger" title="Clear canvas">Clear</button>
+        <button id="btn-save" class="btn btn-primary" title="Save to server">Save</button>
+        <span id="save-status" class="save-status"></span>
+        <span id="export-badge" class="export-badge" hidden></span>
+        <button id="btn-export-json" class="btn" title="Download JSON manifest">Export JSON</button>
+        <button id="btn-export-png" class="btn" title="Download PNG">Export PNG</button>
+        <button id="btn-export-webm" class="btn" title="Record a 4-second animated WebM loop">Export Animated (WebM)</button>
+      </div>
+    </header>
+
+    <div id="text-toolbar" class="text-toolbar" hidden>
+      <label>Font
+        <select id="tt-font">
+          <option value="sans">Inter</option>
+          <option value="serif">Serif</option>
+          <option value="mono">Monospace</option>
+          <option value="script">Script</option>
+        </select>
+      </label>
+      <label>Size
+        <input id="tt-size-range" type="range" min="8" max="300" value="64">
+        <input id="tt-size-num" type="number" min="8" max="600" value="64">
+      </label>
+      <label>Fill <input id="tt-fill" type="color" value="#ffffff"></label>
+      <label>Outline <input id="tt-stroke" type="color" value="#000000">
+        <input id="tt-stroke-width" type="number" min="0" max="30" value="0" title="Outline width"></label>
+      <label><input id="tt-pill" type="checkbox"> Pill
+        <input id="tt-pill-color" type="color" value="#4f8cff"></label>
+      <label><input id="tt-shadow" type="checkbox"> Shadow</label>
+      <span id="tt-shadow-controls" class="shadow-controls" hidden>
+        <label>X <input id="tt-shadow-x" type="number" value="0"></label>
+        <label>Y <input id="tt-shadow-y" type="number" value="0"></label>
+        <label>Blur <input id="tt-shadow-blur" type="number" min="0" max="120" value="0"></label>
+        <label><input id="tt-shadow-color" type="color" value="#000000"></label>
+      </span>
+    </div>
+
+    <div class="studio-body">
+      <aside class="toolbar" id="toolbar">
+        <button class="tool" id="tool-text" title="Add text">
+          <span class="tool-icon">T</span>
+          <span class="tool-label">Text</span>
+        </button>
+        <button class="tool" id="tool-shape" title="Add shape">
+          <span class="tool-icon">▭</span>
+          <span class="tool-label">Shape</span>
+        </button>
+        <button class="tool" id="tool-upload" title="Upload image / GIF">
+          <span class="tool-icon">🖼</span>
+          <span class="tool-label">Image/GIF</span>
+        </button>
+        <input id="file-input" type="file" accept="image/*,.gif" hidden>
+        <button class="tool" id="tool-brush" title="Brush (freehand pen)">
+          <span class="tool-icon">✏️</span>
+          <span class="tool-label">Brush</span>
+        </button>
+        <button class="tool" id="tool-eraser" title="Eraser">
+          <span class="tool-icon">◻</span>
+          <span class="tool-label">Eraser</span>
+        </button>
+      </aside>
+
+      <section class="workspace" id="workspace">
+        <div class="canvas-stage-wrap" id="stage-wrap">
+          <div class="canvas-host" id="canvas-host"></div>
+        </div>
+        <div class="drop-hint" id="drop-hint">Drop an image or GIF anywhere</div>
+      </section>
+
+      <aside class="layers-panel" id="layers-panel">
+        <div class="layers-panel-head">
+          <h2>Layers</h2>
+          <span id="layer-count" class="layer-count">0</span>
+        </div>
+        <ul id="layer-list" class="layer-list"></ul>
+        <p class="layers-empty" id="layers-empty">No layers yet. Add text, shapes, or images.</p>
+      </aside>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/konva@9.3.18/konva.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/omggif@1.0.10/omggif.js"></script>
+  <script src="{% static 'js/canvas_engine.js' %}"></script>
+</body>
+</html>
