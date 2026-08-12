@@ -18,6 +18,94 @@
     "shadowColor", "shadowBlur", "shadowOffsetX", "shadowOffsetY"
   ];
 
+  var SHAPE_STYLES = {
+    fill: "#4f8cff",
+    stroke: "#ffffff",
+    strokeWidth: 2,
+    shadowColor: "#000000",
+    shadowOpacity: 0.35,
+    shadowBlur: 12,
+    shadowOffsetX: 0,
+    shadowOffsetY: 4,
+  };
+
+  var SHAPE_NAMES = {
+    rect: "Rectangle",
+    circle: "Circle",
+    star: "Star",
+    arrow: "Arrow",
+    bubble: "Speech Bubble"
+  };
+
+  var shapeIcons = {
+    rect: "▭",
+    circle: "●",
+    star: "★",
+    arrow: "→",
+    bubble: "💬"
+  };
+
+  var BUBBLE_PATH =
+    "M16 4 L106 4 Q118 4 118 16 L118 56 Q118 68 106 68 L44 68 " +
+    "L30 84 L36 68 L16 68 Q4 68 4 56 L4 16 Q4 4 16 4 Z";
+
+  var STICKERS = {
+    hex: {
+      name: "Hex Core",
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">' +
+        '<polygon points="80,6 148,43 148,117 80,154 12,117 12,43" fill="#0b0f19"/>' +
+        '<polygon points="80,6 148,43 148,117 80,154 12,117 12,43" fill="none" stroke="#22d3ee" stroke-width="5"/>' +
+        '<polygon points="80,30 132,57 132,103 80,130 28,103 28,57" fill="none" stroke="#22d3ee" stroke-width="1.5" opacity="0.55"/>' +
+        '<circle cx="80" cy="80" r="24" fill="#22d3ee"/>' +
+        '<circle cx="80" cy="80" r="9" fill="#eaf6ff"/>' +
+        '<path d="M28 57 L54 66 M132 57 L106 66 M28 103 L54 94 M132 103 L106 94" stroke="#22d3ee" stroke-width="2" opacity="0.8"/>' +
+        '<path d="M80 30 L80 45 M80 115 L80 130 M57 52 L66 62 M103 52 L94 62" stroke="#22d3ee" stroke-width="2" opacity="0.4"/>' +
+        '</svg>'
+    },
+    caution: {
+      name: "Caution",
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">' +
+        '<rect width="240" height="120" fill="#14100b"/>' +
+        '<rect width="240" height="120" fill="url(#stripep)" opacity="0.9"/>' +
+        '<defs><pattern id="stripep" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+        '<rect width="40" height="40" fill="#1a130a"/><rect width="14" height="40" fill="#f5b400"/></pattern></defs>' +
+        '<rect x="20" y="34" width="200" height="52" fill="#0d0d0d"/>' +
+        '<rect x="20" y="34" width="200" height="52" fill="none" stroke="#f5b400" stroke-width="3"/>' +
+        '<text x="120" y="70" font-family="Arial Black, sans-serif" font-size="30" font-weight="900" fill="#f5b400" text-anchor="middle" letter-spacing="3">CAUTION</text>' +
+        '<text x="123" y="72" font-family="Arial Black, sans-serif" font-size="30" font-weight="900" fill="#ff4d4d" text-anchor="middle" letter-spacing="3" opacity="0.65">CAUTION</text>' +
+        '</svg>'
+    },
+    signal: {
+      name: "Signal Lost",
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">' +
+        '<rect width="200" height="200" fill="#0b0f19"/>' +
+        '<rect width="200" height="200" fill="none" stroke="#7c5cff" stroke-width="4"/>' +
+        '<g fill="#7c5cff" opacity="0.7">' +
+        '<rect x="12" y="20" width="176" height="5"/><rect x="12" y="34" width="120" height="5"/>' +
+        '<rect x="70" y="48" width="118" height="5"/><rect x="24" y="62" width="150" height="5"/>' +
+        '<rect x="90" y="76" width="98" height="5"/><rect x="12" y="90" width="76" height="5"/>' +
+        '<rect x="40" y="104" width="148" height="5"/><rect x="12" y="118" width="110" height="5"/>' +
+        '<rect x="120" y="132" width="68" height="5"/><rect x="24" y="146" width="140" height="5"/>' +
+        '<rect x="12" y="160" width="60" height="5"/><rect x="90" y="174" width="98" height="5"/></g>' +
+        '<rect x="34" y="82" width="132" height="36" fill="#0b0f19"/>' +
+        '<text x="100" y="107" font-family="Arial Black, sans-serif" font-size="22" font-weight="900" fill="#7c5cff" text-anchor="middle" letter-spacing="2">SIGNAL</text>' +
+        '<text x="102" y="109" font-family="Arial Black, sans-serif" font-size="22" font-weight="900" fill="#ff4d4d" text-anchor="middle" letter-spacing="2" opacity="0.6">SIGNAL</text>' +
+        '</svg>'
+    },
+    danger: {
+      name: "Danger Zone",
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">' +
+        '<rect width="200" height="200" fill="#0b0f19"/>' +
+        '<circle cx="100" cy="96" r="64" fill="none" stroke="#ff4d4d" stroke-width="3"/>' +
+        '<circle cx="100" cy="96" r="42" fill="none" stroke="#ff4d4d" stroke-width="2" opacity="0.7"/>' +
+        '<circle cx="100" cy="96" r="13" fill="#ff4d4d"/>' +
+        '<path d="M100 14 L100 30 M100 162 L100 178 M14 96 L30 96 M170 96 L186 96" stroke="#ff4d4d" stroke-width="3"/>' +
+        '<path d="M20 20 L34 34 M180 20 L166 34 M20 172 L34 158 M180 172 L166 158" stroke="#ff4d4d" stroke-width="3" opacity="0.5"/>' +
+        '<text x="100" y="184" font-family="Arial Black, sans-serif" font-size="15" font-weight="900" fill="#ff4d4d" text-anchor="middle" letter-spacing="2">DANGER</text>' +
+        '</svg>'
+    }
+  };
+
   var body = document.body;
   var host = document.getElementById("canvas-host");
   var workspace = document.getElementById("workspace");
@@ -42,6 +130,12 @@
   var ttStrokeWidth = document.getElementById("tt-stroke-width");
   var ttPill = document.getElementById("tt-pill");
   var ttPillColor = document.getElementById("tt-pill-color");
+  var shapeToolbar = document.getElementById("shape-toolbar");
+  var stFill = document.getElementById("st-fill");
+  var stStroke = document.getElementById("st-stroke");
+  var stStrokeWidth = document.getElementById("st-stroke-width");
+  var shapesPanel = document.getElementById("shapes-panel");
+  var toolShapes = document.getElementById("tool-shapes");
   var ttShadow = document.getElementById("tt-shadow");
   var ttShadowX = document.getElementById("tt-shadow-x");
   var ttShadowY = document.getElementById("tt-shadow-y");
@@ -49,6 +143,12 @@
   var ttShadowColor = document.getElementById("tt-shadow-color");
   var ttShadowControls = document.getElementById("tt-shadow-controls");
   var exportBadge = document.getElementById("export-badge");
+  var videoToolbar = document.getElementById("video-toolbar");
+  var vtPlay = document.getElementById("vt-play");
+  var vtMute = document.getElementById("vt-mute");
+  var vtReplace = document.getElementById("vt-replace");
+  var videoFileInput = document.getElementById("video-file-input");
+  var toolVideo = document.getElementById("tool-video");
 
   var projectId = body.dataset.projectId || null;
   var projectTitle = body.dataset.projectTitle || "Untitled Collage";
@@ -84,6 +184,7 @@
   var drawing = false;
   var drawingLine = null;
   var gifs = new Map();
+  var videos = new Map();
   var rafId = null;
   var historyStates = [];
   var historyIndex = -1;
@@ -229,14 +330,24 @@
     if (selectedId === id) deselect();
     if (gifs.has(id)) {
       gifs.delete(id);
-      if (gifs.size === 0 && rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
+    }
+    if (videos.has(id)) {
+      var v = videos.get(id);
+      if (v.video) {
+        v.video.pause();
+        v.video.removeAttribute("src");
+        v.video.load();
       }
+      videos.delete(id);
+    }
+    if (gifs.size === 0 && videos.size === 0 && rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
     }
     entry.node.destroy();
     layerMap.delete(id);
     layers = layers.filter(function (e) { return e.id !== id; });
+    hideVideoToolbar();
     renderLayers();
   }
 
@@ -355,7 +466,7 @@
     layerCount.textContent = layers.length;
     layersEmpty.style.display = layers.length ? "none" : "block";
 
-    var icons = { text: "T", shape: "▭", image: "🖼", gif: "🎞", line: "✏️" };
+    var icons = { text: "T", shape: "▭", image: "🖼", gif: "🎞", line: "✏️", video: "🎬" };
 
     layers.forEach(function (entry) {
       var li = document.createElement("li");
@@ -367,7 +478,9 @@
 
       var icon = document.createElement("span");
       icon.className = "layer-type";
-      icon.textContent = icons[entry.type] || "•";
+      icon.textContent = entry.type === "shape"
+        ? (shapeIcons[entry.shapeType] || icons.shape)
+        : (icons[entry.type] || "•");
 
       var name = document.createElement("span");
       name.className = "layer-name";
@@ -408,6 +521,8 @@
       transformer.moveToTop();
     }
     showTextToolbar(entry);
+    showShapeToolbar(entry);
+    showVideoToolbar(entry);
     layer.batchDraw();
     renderLayers();
   }
@@ -419,6 +534,8 @@
       if (!skipRender) renderLayers();
     }
     hideTextToolbar();
+    hideShapeToolbar();
+    hideVideoToolbar();
     layer.batchDraw();
   }
 
@@ -505,24 +622,120 @@
     makeEditableText("Double-click to edit", c.width / 2 - 180, c.height / 2 - 40);
   }
 
-  function addShapeTool() {
-    var w = 220;
-    var h = 140;
-    var rect = new Konva.Rect({
-      x: (canvasW - w) / 2,
-      y: (canvasH - h) / 2,
-      width: w,
-      height: h,
-      fill: "#4f8cff",
-      stroke: "#ffffff",
-      strokeWidth: 2,
-      cornerRadius: 8,
-      draggable: true,
-    });
-    layer.add(rect);
-    var entry = addEntry("shape", "Shape", rect);
+  function addShape(type) {
+    setTool("select");
+    var node = createShapeNode(type);
+    if (!node) return null;
+    layer.add(node);
+    var entry = addEntry("shape", SHAPE_NAMES[type] || "Shape", node, { shapeType: type });
     selectNode(entry.id);
     return entry;
+  }
+
+  function createShapeNode(type) {
+    var w = 220;
+    var h = 140;
+    var cx = canvasW / 2;
+    var cy = canvasH / 2;
+    var x = (canvasW - w) / 2;
+    var y = (canvasH - h) / 2;
+    var s = SHAPE_STYLES;
+    var node;
+
+    switch (type) {
+      case "circle":
+        node = new Konva.Circle({
+          x: cx,
+          y: cy,
+          radius: Math.min(w, h) / 2,
+          fill: s.fill,
+          stroke: s.stroke,
+          strokeWidth: s.strokeWidth,
+          shadowColor: s.shadowColor,
+          shadowOpacity: s.shadowOpacity,
+          shadowBlur: s.shadowBlur,
+          shadowOffsetX: s.shadowOffsetX,
+          shadowOffsetY: s.shadowOffsetY,
+        });
+        break;
+      case "star":
+        node = new Konva.Star({
+          x: cx,
+          y: cy,
+          numPoints: 5,
+          innerRadius: 42,
+          outerRadius: 100,
+          fill: s.fill,
+          stroke: s.stroke,
+          strokeWidth: s.strokeWidth,
+          shadowColor: s.shadowColor,
+          shadowOpacity: s.shadowOpacity,
+          shadowBlur: s.shadowBlur,
+          shadowOffsetX: s.shadowOffsetX,
+          shadowOffsetY: s.shadowOffsetY,
+        });
+        break;
+      case "arrow":
+        node = new Konva.Arrow({
+          points: [x, cy, x + w, cy],
+          pointerLength: 30,
+          pointerWidth: 26,
+          fill: s.fill,
+          stroke: s.fill,
+          strokeWidth: 12,
+          shadowColor: s.shadowColor,
+          shadowOpacity: s.shadowOpacity,
+          shadowBlur: s.shadowBlur,
+          shadowOffsetX: s.shadowOffsetX,
+          shadowOffsetY: s.shadowOffsetY,
+        });
+        break;
+      case "bubble":
+        node = new Konva.Path({
+          x: x + 30,
+          y: y - 10,
+          data: BUBBLE_PATH,
+          fill: s.fill,
+          stroke: s.stroke,
+          strokeWidth: s.strokeWidth,
+          shadowColor: s.shadowColor,
+          shadowOpacity: s.shadowOpacity,
+          shadowBlur: s.shadowBlur,
+          shadowOffsetX: s.shadowOffsetX,
+          shadowOffsetY: s.shadowOffsetY,
+        });
+        break;
+      default:
+        node = new Konva.Rect({
+          x: x,
+          y: y,
+          width: w,
+          height: h,
+          cornerRadius: 12,
+          fill: s.fill,
+          stroke: s.stroke,
+          strokeWidth: s.strokeWidth,
+          shadowColor: s.shadowColor,
+          shadowOpacity: s.shadowOpacity,
+          shadowBlur: s.shadowBlur,
+          shadowOffsetX: s.shadowOffsetX,
+          shadowOffsetY: s.shadowOffsetY,
+        });
+        break;
+    }
+
+    node.draggable(true);
+    return node;
+  }
+
+  function addSticker(key) {
+    var s = STICKERS[key];
+    if (!s) return null;
+    var src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(s.svg);
+    loadImage(src).then(function (img) {
+      addImageNode(img, src, null, s.name);
+    });
+    return s;
   }
 
   function loadImage(src) {
@@ -560,7 +773,7 @@
     });
   }
 
-  function addImageNode(img, src, atPointer) {
+  function addImageNode(img, src, atPointer, name) {
     var scale = fitToCanvas(img.width, img.height);
     var pos = atPointer || {
       x: (canvasW - img.width * scale) / 2,
@@ -575,10 +788,71 @@
       draggable: true,
     });
     layer.add(imageNode);
-    addEntry("image", "Image", imageNode);
+    addEntry("image", name || "Image", imageNode);
     selectNode(imageNode.id());
     URL.revokeObjectURL(src);
     layer.batchDraw();
+  }
+
+  function addVideoBaseLayer(fileOrUrl) {
+    if (typeof fileOrUrl !== "string") {
+      var file = fileOrUrl;
+      var reader = new FileReader();
+      reader.onload = function () {
+        addVideoBaseLayer(reader.result);
+      };
+      reader.onerror = function () {
+        showExportBadge("Failed to read video file", true);
+        setTimeout(hideExportBadge, 4000);
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    var video = document.createElement("video");
+    video.loop = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.crossOrigin = "anonymous";
+    video.src = fileOrUrl;
+    video.load();
+
+    var videoNode = new Konva.Image({
+      image: video,
+      x: 0,
+      y: 0,
+      width: canvasW,
+      height: canvasH,
+      draggable: false,
+      listening: false,
+    });
+    layer.add(videoNode);
+
+    video.addEventListener("play", function () {
+      if (rafId === null) rafId = requestAnimationFrame(tick);
+    });
+    video.addEventListener("loadeddata", function () {
+      video.play().catch(function () {});
+      layer.batchDraw();
+    });
+    video.addEventListener("error", function () {
+      showExportBadge("Could not load video", true);
+      setTimeout(hideExportBadge, 4000);
+    });
+
+    var entry = addEntry("video", "Video Base", videoNode, {
+      video: video,
+      src: fileOrUrl,
+      muted: true,
+    });
+    videoNode.moveToBottom();
+    transformer.moveToTop();
+    videos.set(entry.id, entry);
+    video.addEventListener("play", function () { if (selectedId === entry.id) showVideoToolbar(entry); });
+    video.addEventListener("pause", function () { if (selectedId === entry.id) showVideoToolbar(entry); });
+    selectNode(entry.id);
+    layer.batchDraw();
+    return entry;
   }
 
   function parseGif(buffer) {
@@ -712,6 +986,10 @@
       }
     });
     if (dirty) layer.batchDraw();
+    videos.forEach(function (v) {
+      if (v.video && !v.video.paused && !v.video.ended) dirty = true;
+    });
+    if (dirty) layer.batchDraw();
     rafId = requestAnimationFrame(tick);
   }
 
@@ -720,7 +998,17 @@
     document.querySelectorAll(".tool").forEach(function (t) {
       t.classList.toggle("active", t.id === "tool-" + next);
     });
-    if (tool !== "select") deselect();
+    if (tool !== "select") {
+      deselect();
+      if (shapesPanel && !shapesPanel.hidden) toggleShapesPanel(false);
+    }
+  }
+
+  function toggleShapesPanel(show) {
+    if (!shapesPanel) return;
+    var open = show === undefined ? shapesPanel.hidden : !show;
+    shapesPanel.hidden = !open;
+    if (toolShapes) toolShapes.classList.toggle("active", open);
   }
 
   function startDraw() {
@@ -849,10 +1137,20 @@
     transformer.detach();
     selectedId = null;
     hideTextToolbar();
+    hideShapeToolbar();
+    hideVideoToolbar();
     layers.forEach(function (entry) { entry.node.destroy(); });
     layerMap.clear();
     layers = [];
     gifs.clear();
+    videos.forEach(function (v) {
+      if (v.video) {
+        v.video.pause();
+        v.video.removeAttribute("src");
+        v.video.load();
+      }
+    });
+    videos.clear();
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -908,6 +1206,62 @@
     ttShadowColor.value = normalizeColor(text.shadowColor(), "#000000");
     ttShadowControls.hidden = !ttShadow.checked;
     textToolbar.hidden = false;
+  }
+
+  function hideShapeToolbar() {
+    if (shapeToolbar) shapeToolbar.hidden = true;
+  }
+
+  function showShapeToolbar(entry) {
+    if (!shapeToolbar) return;
+    if (!entry || entry.type !== "shape") {
+      hideShapeToolbar();
+      return;
+    }
+    var node = entry.node;
+    stFill.value = normalizeColor(node.fill(), SHAPE_STYLES.fill);
+    stStroke.value = normalizeColor(node.stroke(), SHAPE_STYLES.stroke);
+    stStrokeWidth.value = node.strokeWidth() || 0;
+    shapeToolbar.hidden = false;
+  }
+
+  function applyShapeStyle(changes) {
+    var entry = selectedId && layerMap.get(selectedId);
+    if (!entry || entry.type !== "shape") return;
+    var node = entry.node;
+    if ("fill" in changes) node.fill(changes.fill);
+    if (entry.shapeType === "arrow") {
+      if ("fill" in changes) node.stroke(changes.fill);
+      if ("strokeWidth" in changes && changes.strokeWidth > 0) node.strokeWidth(changes.strokeWidth);
+    } else {
+      if ("stroke" in changes) node.stroke(changes.stroke);
+      if ("strokeWidth" in changes) node.strokeWidth(changes.strokeWidth);
+    }
+    layer.batchDraw();
+  }
+
+  // ---------- video toolbar ----------
+
+  function selectedVideoEntry() {
+    if (!selectedId) return null;
+    var e = layerMap.get(selectedId);
+    if (!e || e.type !== "video") return null;
+    return e;
+  }
+
+  function hideVideoToolbar() {
+    if (videoToolbar) videoToolbar.hidden = true;
+  }
+
+  function showVideoToolbar(entry) {
+    if (!videoToolbar) return;
+    if (!entry || entry.type !== "video" || !entry.video) {
+      hideVideoToolbar();
+      return;
+    }
+    vtPlay.textContent = entry.video.paused || entry.video.ended ? "Play" : "Pause";
+    vtMute.textContent = entry.video.muted ? "Unmute" : "Mute";
+    videoToolbar.hidden = false;
   }
 
   function applyTextStyle(changes) {
@@ -1036,10 +1390,22 @@
           a.background = null;
         }
       } else if (entry.type === "shape") {
-        Object.assign(a, baseAttrs(node, base.concat([
-          "fill", "stroke", "strokeWidth", "cornerRadius",
+        var shapeBase = base.concat([
+          "fill", "stroke", "strokeWidth",
           "shadowColor", "shadowOpacity", "shadowBlur", "shadowOffsetX", "shadowOffsetY",
-        ])));
+        ]);
+        a.shapeType = entry.shapeType || "rect";
+        if (a.shapeType === "circle") {
+          Object.assign(a, baseAttrs(node, shapeBase.concat(["radius"])));
+        } else if (a.shapeType === "star") {
+          Object.assign(a, baseAttrs(node, shapeBase.concat(["numPoints", "innerRadius", "outerRadius"])));
+        } else if (a.shapeType === "arrow") {
+          Object.assign(a, baseAttrs(node, shapeBase.concat(["points", "pointerLength", "pointerWidth"])));
+        } else if (a.shapeType === "bubble") {
+          Object.assign(a, baseAttrs(node, shapeBase.concat(["data"])));
+        } else {
+          Object.assign(a, baseAttrs(node, shapeBase.concat(["cornerRadius"])));
+        }
       } else if (entry.type === "line") {
         Object.assign(a, baseAttrs(node, base.concat([
           "stroke", "strokeWidth", "lineCap", "lineJoin",
@@ -1057,6 +1423,11 @@
         a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
         a.gifW = rt && rt.canvas ? rt.canvas.width : a.width;
         a.gifH = rt && rt.canvas ? rt.canvas.height : a.height;
+      } else if (entry.type === "video") {
+        Object.assign(a, baseAttrs(node, base));
+        a.src = entry.src || "";
+        a.muted = !!(entry.video && entry.video.muted);
+        a.volume = entry.video ? entry.video.volume : 1;
       }
       return a;
     });
@@ -1296,11 +1667,40 @@
     if (a.type === "text") {
       node = createTextNode(a);
     } else if (a.type === "shape") {
-      node = new Konva.Rect({
-        x: a.x, y: a.y, width: a.width, height: a.height,
+      var s = {
         fill: a.fill, stroke: a.stroke, strokeWidth: a.strokeWidth,
-        cornerRadius: a.cornerRadius, draggable: !a.locked,
-      });
+        shadowColor: a.shadowColor, shadowOpacity: a.shadowOpacity,
+        shadowBlur: a.shadowBlur, shadowOffsetX: a.shadowOffsetX, shadowOffsetY: a.shadowOffsetY,
+        draggable: !a.locked,
+      };
+      switch (a.shapeType) {
+        case "circle":
+          node = new Konva.Circle(Object.assign({ x: a.x, y: a.y, radius: a.radius || 70 }, s));
+          break;
+        case "star":
+          node = new Konva.Star(Object.assign({
+            x: a.x, y: a.y, numPoints: a.numPoints || 5,
+            innerRadius: a.innerRadius || 42, outerRadius: a.outerRadius || 100
+          }, s));
+          break;
+        case "arrow":
+          node = new Konva.Arrow(Object.assign({
+            points: a.points || [a.x, a.y, (a.x || 0) + 220, a.y],
+            pointerLength: a.pointerLength || 30,
+            pointerWidth: a.pointerWidth || 26,
+            stroke: a.fill || a.stroke
+          }, s));
+          break;
+        case "bubble":
+          node = new Konva.Path(Object.assign({ x: a.x, y: a.y, data: a.data || BUBBLE_PATH }, s));
+          break;
+        default:
+          node = new Konva.Rect(Object.assign({
+            x: a.x, y: a.y, width: a.width, height: a.height,
+            cornerRadius: a.cornerRadius || 0
+          }, s));
+          break;
+      }
     } else if (a.type === "line") {
       node = new Konva.Line({
         points: a.points || [], stroke: a.stroke, strokeWidth: a.strokeWidth,
@@ -1355,6 +1755,38 @@
       });
       gifs.set(id, runtime);
       if (rafId === null) rafId = requestAnimationFrame(tick);
+    } else if (a.type === "video") {
+      if (!a.src) return;
+      var vEl = document.createElement("video");
+      vEl.loop = true;
+      vEl.muted = a.muted !== false;
+      vEl.playsInline = true;
+      vEl.crossOrigin = "anonymous";
+      vEl.volume = a.volume === undefined ? 1 : a.volume;
+      vEl.src = a.src;
+      vEl.load();
+      node = new Konva.Image({
+        x: a.x || 0,
+        y: a.y || 0,
+        width: a.width || canvasW,
+        height: a.height || canvasH,
+        image: vEl,
+        draggable: false,
+        listening: false,
+      });
+      vEl.addEventListener("play", function () {
+        if (rafId === null) rafId = requestAnimationFrame(tick);
+        var e = layerMap.get(id);
+        if (e && selectedId === id) showVideoToolbar(e);
+      });
+      vEl.addEventListener("pause", function () {
+        var e = layerMap.get(id);
+        if (e && selectedId === id) showVideoToolbar(e);
+      });
+      vEl.addEventListener("loadeddata", function () {
+        vEl.play().catch(function () {});
+        layer.batchDraw();
+      });
     } else {
       return;
     }
@@ -1362,6 +1794,12 @@
     node.id(id);
     node.visible(a.visible !== false);
     node.draggable(!a.locked);
+    if (a.type === "shape") {
+      node.rotation(a.rotation || 0);
+      node.scaleX(a.scaleX || 1);
+      node.scaleY(a.scaleY || 1);
+      node.opacity(a.opacity === undefined ? 1 : a.opacity);
+    }
     layer.add(node);
     wireHistoryEvents(node);
     layoutPill(node);
@@ -1369,6 +1807,12 @@
     if (a.type === "text") {
       extra.textNode = node.textNode || node;
       extra.background = a.background || null;
+    } else if (a.type === "shape") {
+      extra.shapeType = a.shapeType || "rect";
+    } else if (a.type === "video") {
+      extra.video = node.image();
+      extra.src = a.src;
+      extra.muted = a.muted !== false;
     }
     layerMap.set(id, Object.assign({
       id: id,
@@ -1524,6 +1968,50 @@
     });
     ttShadowColor.addEventListener("input", function () { applyTextStyle({ shadowColor: ttShadowColor.value }); });
     ttShadowColor.addEventListener("change", function () { pushHistory(); });
+
+    if (shapeToolbar) {
+      stFill.addEventListener("input", function () { applyShapeStyle({ fill: stFill.value }); });
+      stFill.addEventListener("change", function () { pushHistory(); });
+
+      stStroke.addEventListener("input", function () { applyShapeStyle({ stroke: stStroke.value }); });
+      stStroke.addEventListener("change", function () { pushHistory(); });
+
+      stStrokeWidth.addEventListener("change", function () {
+        var v = clamp(parseInt(stStrokeWidth.value, 10) || 0, 0, 30);
+        stStrokeWidth.value = v;
+        applyShapeStyle({ strokeWidth: v });
+        pushHistory();
+      });
+    }
+
+    if (videoToolbar) {
+      vtPlay.addEventListener("click", function () {
+        var entry = selectedVideoEntry();
+        if (!entry || !entry.video) return;
+        if (entry.video.paused || entry.video.ended) {
+          entry.video.play().catch(function () {});
+        } else {
+          entry.video.pause();
+        }
+        showVideoToolbar(entry);
+      });
+
+      vtMute.addEventListener("click", function () {
+        var entry = selectedVideoEntry();
+        if (!entry || !entry.video) return;
+        entry.video.muted = !entry.video.muted;
+        entry.muted = entry.video.muted;
+        showVideoToolbar(entry);
+        pushHistory();
+      });
+
+      vtReplace.addEventListener("click", function () {
+        var entry = selectedVideoEntry();
+        if (!entry) return;
+        videoFileInput.dataset.replaceId = entry.id;
+        videoFileInput.click();
+      });
+    }
   }
 
   bindToolbar();
@@ -1542,14 +2030,72 @@
     addTextTool();
   });
 
-  document.getElementById("tool-shape").addEventListener("click", function () {
-    setTool("select");
-    addShapeTool();
+  document.getElementById("tool-shapes").addEventListener("click", function () {
+    toggleShapesPanel();
   });
+
+  if (shapesPanel) {
+    shapesPanel.addEventListener("click", function (e) {
+      var shapeBtn = e.target.closest("[data-shape]");
+      if (shapeBtn) {
+        addShape(shapeBtn.dataset.shape);
+        toggleShapesPanel(false);
+        return;
+      }
+      var stickerBtn = e.target.closest("[data-sticker]");
+      if (stickerBtn) {
+        addSticker(stickerBtn.dataset.sticker);
+        toggleShapesPanel(false);
+      }
+    });
+
+    document.addEventListener("click", function (e) {
+      if (shapesPanel.hidden) return;
+      if (e.target === toolShapes || (toolShapes && toolShapes.contains(e.target))) return;
+      if (!shapesPanel.contains(e.target)) toggleShapesPanel(false);
+    });
+  }
 
   document.getElementById("tool-upload").addEventListener("click", function () {
     fileInput.click();
   });
+
+  if (toolVideo) {
+    toolVideo.addEventListener("click", function () {
+      videoFileInput.click();
+    });
+  }
+
+  if (videoFileInput) {
+    videoFileInput.addEventListener("change", function () {
+      var file = videoFileInput.files[0];
+      var replaceId = videoFileInput.dataset.replaceId || null;
+      delete videoFileInput.dataset.replaceId;
+      videoFileInput.value = "";
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var dataUrl = reader.result;
+        var target = replaceId && layerMap.get(replaceId);
+        if (target && target.type === "video" && target.video) {
+          target.video.pause();
+          target.video.src = dataUrl;
+          target.src = dataUrl;
+          target.video.load();
+          target.video.play().catch(function () {});
+          layer.batchDraw();
+          pushHistory();
+        } else {
+          addVideoBaseLayer(dataUrl);
+        }
+      };
+      reader.onerror = function () {
+        showExportBadge("Failed to read video file", true);
+        setTimeout(hideExportBadge, 4000);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
 
   document.getElementById("tool-brush").addEventListener("click", function () {
     setTool(tool === "brush" ? "select" : "brush");

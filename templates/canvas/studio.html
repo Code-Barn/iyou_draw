@@ -87,21 +87,39 @@
       </span>
     </div>
 
+    <div id="shape-toolbar" class="text-toolbar" hidden>
+      <label>Fill <input id="st-fill" type="color" value="#4f8cff"></label>
+      <label>Stroke <input id="st-stroke" type="color" value="#ffffff">
+        <input id="st-stroke-width" type="number" min="0" max="30" value="2" title="Stroke width"></label>
+    </div>
+
+    <div id="video-toolbar" class="text-toolbar" hidden>
+      <span class="video-toolbar-title">Video Base</span>
+      <button type="button" class="btn" id="vt-play" title="Play / Pause">Pause</button>
+      <button type="button" class="btn" id="vt-mute" title="Toggle sound">Mute</button>
+      <button type="button" class="btn" id="vt-replace" title="Replace the video source">Replace Video</button>
+    </div>
+
     <div class="studio-body">
       <aside class="toolbar" id="toolbar">
         <button class="tool" id="tool-text" title="Add text">
           <span class="tool-icon">T</span>
           <span class="tool-label">Text</span>
         </button>
-        <button class="tool" id="tool-shape" title="Add shape">
-          <span class="tool-icon">▭</span>
-          <span class="tool-label">Shape</span>
+        <button class="tool" id="tool-shapes" title="Shapes &amp; Badges">
+          <span class="tool-icon">⬡</span>
+          <span class="tool-label">Shapes</span>
         </button>
         <button class="tool" id="tool-upload" title="Upload image / GIF">
           <span class="tool-icon">🖼</span>
           <span class="tool-label">Image/GIF</span>
         </button>
         <input id="file-input" type="file" accept="image/*,.gif" hidden>
+        <button class="tool" id="tool-video" title="Upload video base layer">
+          <span class="tool-icon">🎬</span>
+          <span class="tool-label">Video</span>
+        </button>
+        <input id="video-file-input" type="file" accept="video/*" hidden>
         <button class="tool" id="tool-brush" title="Brush (freehand pen)">
           <span class="tool-icon">✏️</span>
           <span class="tool-label">Brush</span>
@@ -110,6 +128,42 @@
           <span class="tool-icon">◻</span>
           <span class="tool-label">Eraser</span>
         </button>
+
+        <div class="shapes-panel" id="shapes-panel" hidden>
+          <h3 class="shapes-panel-title">Shapes</h3>
+          <div class="shape-grid">
+            <button class="shape-btn" data-shape="rect" title="Rectangle">
+              <span class="shape-ico shape-ico-rect"></span><span>Rect</span>
+            </button>
+            <button class="shape-btn" data-shape="circle" title="Circle">
+              <span class="shape-ico shape-ico-circle"></span><span>Circle</span>
+            </button>
+            <button class="shape-btn" data-shape="star" title="Star">
+              <span class="shape-ico shape-ico-star"></span><span>Star</span>
+            </button>
+            <button class="shape-btn" data-shape="arrow" title="Arrow">
+              <span class="shape-ico shape-ico-arrow"></span><span>Arrow</span>
+            </button>
+            <button class="shape-btn" data-shape="bubble" title="Speech bubble">
+              <span class="shape-ico shape-ico-bubble"></span><span>Bubble</span>
+            </button>
+          </div>
+          <h3 class="shapes-panel-title">Sticker Badges</h3>
+          <div class="shape-grid">
+            <button class="shape-btn" data-sticker="hex" title="Hex Core">
+              <span class="shape-ico shape-ico-hex"></span><span>Hex Core</span>
+            </button>
+            <button class="shape-btn" data-sticker="caution" title="Caution">
+              <span class="shape-ico shape-ico-caution"></span><span>Caution</span>
+            </button>
+            <button class="shape-btn" data-sticker="signal" title="Signal Lost">
+              <span class="shape-ico shape-ico-signal"></span><span>Signal</span>
+            </button>
+            <button class="shape-btn" data-sticker="danger" title="Danger Zone">
+              <span class="shape-ico shape-ico-danger"></span><span>Danger</span>
+            </button>
+          </div>
+        </div>
       </aside>
 
       <section class="workspace" id="workspace">
