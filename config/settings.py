@@ -20,6 +20,13 @@ SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
+# --- SSL / Proxy (Rule 1) ---
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# --- Cookie isolation (ecosystem) ---
+SESSION_COOKIE_NAME = "draw_sessionid"
+CSRF_COOKIE_NAME = "draw_csrftoken"
+
 DATABASES = {"default": env.db("DATABASE_URL")}
 
 INSTALLED_APPS = [

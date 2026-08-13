@@ -1,5 +1,18 @@
 # TODO.md — iyou_draw Roadmap
 
+## Ecosystem Onboarding (mesh integration — active)
+
+- [x] Registered as `draw` (fuchsia) in ecosystem roster (14 apps)
+- [x] Layer 0 `_ecosystem_bar.html` generated + wired into home.html
+- [x] `_standard_header.html` + `_tailwind_safe_init.html` generated in `templates/includes/`
+- [x] `docs/ecosystem_shared/` populated via `sync_ecosystem_specs.py` (incl. `auth_pkce.py`)
+- [x] `SECURE_PROXY_SSL_HEADER` (Rule 1), cookie isolation (`draw_sessionid` / `draw_csrftoken`) in settings
+- [ ] Wire `_standard_header.html` into templates once OIDC routes exist
+- [ ] Add `mozilla-django-oidc` dependency + wire PKCE backend (`docs/ecosystem_shared/auth_pkce.py`)
+- [ ] Add OIDC url routes (authorize, callback, logout) to `config/urls.py`
+- [ ] Compile Tailwind CSS → `static/css/output.css` (Rule 7)
+- [ ] Test full OIDC login → callback → session flow
+
 ## Phase 1 — Initial Scaffolding & Studio MVP (done)
 
 - [x] Django 5.2 project under `config/` with `apps/core` + `apps/canvas`
