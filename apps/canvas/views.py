@@ -21,6 +21,9 @@ def project_save(request):
     except (json.JSONDecodeError, TypeError):
         return HttpResponseBadRequest("Invalid JSON payload.")
 
+    if not isinstance(payload, dict):
+        return HttpResponseBadRequest("Payload must be a JSON object.")
+
     title = str(payload.get("title") or "Untitled Collage")[:200]
     try:
         width = int(payload["width"])
@@ -45,7 +48,12 @@ def project_save(request):
     project.save()
 
     return JsonResponse(
-        {"id": project.pk, "title": project.title, "updated_at": project.updated_at.isoformat()}
+        {
+            "status": "ok",
+            "project_id": project.pk,
+            "title": project.title,
+            "updated_at": project.updated_at.isoformat(),
+        }
     )
 
 

@@ -1606,7 +1606,7 @@
           return r.json();
         })
         .then(function (data) {
-          projectId = data.id;
+          projectId = data.project_id;
           saveStatus.textContent = "✓ saved";
           setTimeout(function () { saveStatus.textContent = ""; }, 2000);
         })

@@ -1,0 +1,138 @@
+import json
+
+from django.test import TestCase
+from django.urls import reverse
+
+from canvas.models import CanvasProject
+
+VALID_MANIFEST = {
+    "version": 1,
+    "canvas": {"width": 1080, "height": 1920, "aspectRatio": "9:16"},
+    "layers": [{"id": "node-1", "type": "text", "text": "hello"}],
+}
+
+
+class StudioViewTests(TestCase):
+    def test_studio_returns_200(self):
+        response = self.client.get(reverse("canvas:studio"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "canvas/studio.html")
+        self.assertIsNone(response.context["project"])
+
+    def test_studio_passes_manifest_to_context(self):
+        project = CanvasProject.objects.create(
+            title="Loaded", manifest_data=VALID_MANIFEST
+        )
+        response = self.client.get(reverse("canvas:studio_project", args=[project.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["project"].pk, project.pk)
+        self.assertEqual(
+            response.context["project"].manifest_data, VALID_MANIFEST
+        )
+
+    def test_studio_404_for_missing_project(self):
+        response = self.client.get(reverse("canvas:studio_project", args=[9999]))
+        self.assertEqual(response.status_code, 404)
+
+
+class ProjectSaveTests(TestCase):
+    def _payload(self, **overrides):
+        data = {
+            "title": "Sprint",
+            "width": 1080,
+            "height": 1920,
+            "aspect_ratio": "9:16",
+            "manifest_data": VALID_MANIFEST,
+        }
+        data.update(overrides)
+        return data
+
+    def _post_json(self, data):
+        return self.client.post(
+            reverse("canvas:project_save"),
+            data=json.dumps(data),
+            content_type="application/json",
+        )
+
+    def test_save_creates_project(self):
+        response = self._post_json(self._payload())
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "ok")
+        self.assertTrue(body["project_id"])
+        self.assertEqual(body["title"], "Sprint")
+        project = CanvasProject.objects.get(pk=body["project_id"])
+        self.assertEqual(project.manifest_data, VALID_MANIFEST)
+        self.assertEqual(project.aspect_ratio, "9:16")
+
+    def test_save_updates_existing_project(self):
+        project = CanvasProject.objects.create(title="Old", manifest_data={})
+        response = self._post_json(self._payload(id=project.pk, title="New"))
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(body["project_id"], project.pk)
+        self.assertEqual(CanvasProject.objects.count(), 1)
+        project.refresh_from_db()
+        self.assertEqual(project.title, "New")
+        self.assertEqual(project.manifest_data, VALID_MANIFEST)
+
+    def test_save_defaults_title_and_manifest(self):
+        response = self._post_json(
+            {"width": 1080, "height": 1920, "aspect_ratio": "9:16"}
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        project = CanvasProject.objects.get(pk=body["project_id"])
+        self.assertEqual(project.title, "Untitled Collage")
+        self.assertEqual(project.manifest_data, {})
+
+    def test_save_rejects_invalid_json(self):
+        response = self.client.post(
+            reverse("canvas:project_save"),
+            data="not json {{{",
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(CanvasProject.objects.count(), 0)
+
+    def test_save_rejects_empty_body(self):
+        response = self.client.post(
+            reverse("canvas:project_save"), content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_save_rejects_non_object_json(self):
+        response = self._post_json(["not", "a", "dict"])
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(CanvasProject.objects.count(), 0)
+
+    def test_save_rejects_bad_dimensions(self):
+        for bad in ({"width": "abc", "height": 1920}, {"width": 0, "height": 1920}):
+            response = self._post_json(self._payload(**bad))
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(CanvasProject.objects.count(), 0)
+
+
+class ProjectDetailTests(TestCase):
+    def test_detail_returns_stored_manifest(self):
+        project = CanvasProject.objects.create(
+            title="Detail", manifest_data=VALID_MANIFEST
+        )
+        response = self.client.get(
+            reverse("canvas:project_detail", args=[project.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["id"], project.pk)
+        self.assertEqual(body["title"], "Detail")
+        self.assertEqual(body["manifest_data"], VALID_MANIFEST)
+        self.assertEqual(body["width"], 1080)
+        self.assertEqual(body["height"], 1920)
+        self.assertEqual(body["aspect_ratio"], "9:16")
+
+    def test_detail_404_for_missing_project(self):
+        response = self.client.get(
+            reverse("canvas:project_detail", args=[9999])
+        )
+        self.assertEqual(response.status_code, 404)

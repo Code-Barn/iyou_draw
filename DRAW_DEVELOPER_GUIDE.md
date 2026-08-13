@@ -19,6 +19,9 @@ canvas engine, update this file in the same commit.
 | Env config   | `django-environ` (`config/settings.py`)     | Reads `.env`, typed settings                |
 | Frontend     | Konva.js 9 (CDN, no build step)             | Canvas scene graph / composition engine     |
 | GIF decoding | `omggif` (bare `GifReader` global, CDN)     | Frame-accurate GIF → `ImageData` extraction |
+| Asset upload | Web Crypto API (SHA-256) + Blossom BUD-01 PUT (`blossom_uploader.js`) | Content-addressed asset hashing/upload, NIP-94 builder |
+| Animated export | `MediaRecorder` + `HTMLCanvasElement.captureStream` | WebM animated export of the live stage |
+| Drawing      | Canvas2D `globalCompositeOperation`         | Freehand brush / true eraser strokes        |
 
 Runtime requirements: Python ≥ 3.12, a modern browser with
 `requestAnimationFrame`, `Map`, `ImageData`, `fetch`, and Promises.
@@ -46,7 +49,9 @@ iyou_draw/
 │   └── canvas/studio.html   The full Studio UI shell
 ├── static/
 │   ├── css/studio.css       Dark high-contrast theme, layout, checkerboard
-│   └── js/canvas_engine.js  Konva engine + manifest serializer (single IIFE)
+│   └── js/
+│       ├── canvas_engine.js  Konva engine + manifest serializer (single IIFE)
+│       └── blossom_uploader.js  Blossom BUD-01 SHA-256 hashing + PUT uploads, NIP-94 builder
 ├── AGENT.md                 Repository rules & canvas design patterns (short form)
 ├── TODO.md                  Roadmap & milestones
 └── DRAW_DEVELOPER_GUIDE.md  This document
@@ -106,6 +111,22 @@ Rules enforced by `canvas.views.project_save`:
 - POSTing an existing `id` **updates** that row (idempotent create-or-update).
 - `manifest_data` is stored verbatim from the client (the client is the source
   of truth for composition; the server does not reinterpret it yet).
+- The request body must be a JSON **object**; malformed JSON, non-object JSON,
+  or invalid dimensions return HTTP 400 without creating a row.
+
+Save response (`200 OK`):
+
+```json
+{
+  "status": "ok",
+  "project_id": 42,
+  "title": "Untitled Collage",
+  "updated_at": "2026-08-12T12:00:00Z"
+}
+```
+
+The client stores `project_id` for subsequent saves (the same row is updated
+on later POSTs).
 
 ### 2.2 JSON Manifest Tree Specification
 
@@ -165,10 +186,11 @@ blocks selection.
 | `type`  | Konva class | Extra fields                                                            |
 |---------|-------------|-------------------------------------------------------------------------|
 | `text`  | `Text`      | `text, fontSize, fontFamily, fontStyle, fontVariant, fill, align, stroke, lineHeight, letterSpacing, padding, wrap` |
-| `shape` | `Rect`      | `fill, stroke, strokeWidth, cornerRadius, shadowColor, shadowOpacity, shadowBlur, shadowOffsetX, shadowOffsetY` |
+| `shape` | `Rect`/`Circle`/`Star`/`Arrow`/`Path` | `shapeType` (`rect\|circle\|star\|arrow\|bubble`), `fill, stroke, strokeWidth, shadowColor, shadowOpacity, shadowBlur, shadowOffsetX, shadowOffsetY` + per-type: `cornerRadius` (rect), `radius` (circle), `numPoints/innerRadius/outerRadius` (star), `points/pointerLength/pointerWidth` (arrow), `data` (bubble) |
 | `line`  | `Line`      | `points: [x0,y0,x1,y1,…], stroke, strokeWidth, lineCap, lineJoin, globalCompositeOperation, shadowColor, shadowBlur` |
-| `image` | `Image`     | `src` (data URL of the bitmap)                                          |
-| `gif`   | `Image`     | `frames: [dataURL,…]`, `delays: [ms,…]`, `gifW`, `gifH`                 |
+| `image` | `Image`     | `src` (data URL **or** Blossom CDN URL), `mime`, `sha256`, `naturalW`, `naturalH` |
+| `gif`   | `Image`     | `src` (Blossom CDN URL when Blossom-backed), `frames: [dataURL,…]` (empty when Blossom-backed), `delays: [ms,…]`, `gifW`, `gifH`, `mime`, `sha256`, `naturalW`, `naturalH` |
+| `video` | `Image`     | `src` (data URL **or** Blossom CDN URL), `mime`, `sha256`, `naturalW`, `naturalH`, `muted`, `volume` |
 
 #### 2.2.4 `gif` frame-state object (runtime, not persisted)
 
@@ -197,8 +219,11 @@ decoded bitmap dimensions (before Konva `width`/`height` scaling).
 
 ## 3. Canvas Architecture
 
-All client-side logic lives in `static/js/canvas_engine.js`, a single ES5-style
-IIFE (no modules, no build step). Global state is deliberately module-local.
+All client-side engine logic lives in `static/js/canvas_engine.js`, an
+ES5-style IIFE (no modules, no build step). Global state is deliberately
+module-local. `static/js/blossom_uploader.js` is a separate small IIFE that
+exposes `window.BlossomUploader` (SHA-256 hashing, Blossom PUT uploads, NIP-94
+builder) — see §3.10.
 
 ### 3.1 Stage setup — `Konva.Stage` → `Konva.Layer`
 
@@ -320,7 +345,9 @@ Presets in `PRESETS` (`9:16` → 1080×1920, `1:1` → 1080×1080,
 
 - **Save:** `saveProject()` POSTs `{id, title, width, height, aspect_ratio,
   manifest_data: buildManifest()}` to `/canvas/api/projects/save/` with the
-  CSRF cookie header. Server persists and echoes the new `id`.
+  CSRF cookie header. The server persists and responds
+  `{"status": "ok", "project_id": …}`; the client stores that `project_id` for
+  the next save.
 - **Load:** the studio template embeds the manifest with
   `|json_script:"project-manifest"`. `loadProject()` parses that inline JSON
   and calls `restoreManifest()` — no fetch round-trip. `restoreManifest()`
@@ -339,6 +366,102 @@ mirrors the node's font/fill and position (computed from
 `input` updates the node live; `Enter` (no Shift) or `Escape` commits; blur
 commits as well.
 
+### 3.8 Shapes & stickers
+
+- **Shapes** — `addShape(type)` maps a short name to a Konva primitive
+  (`rect` → `Rect`, `circle` → `Circle`, `star` → `Star`, `arrow` → `Arrow`,
+  `bubble` → `Path` with a hardcoded speech-bubble `data` path). Each node is
+  registered as a `shape` layer entry carrying `shapeType`. `createShapeNode()`
+  stamps a fresh node with the current `SHAPE_STYLES` (fill/stroke/width/shadows)
+  and centers it on the canvas.
+- **Stickers** — `addSticker(key)` looks up `STICKERS[key]`, encodes the
+  hand-authored SVG as a data URL, and loads it through the normal image path
+  (`addImageNode`) so stickers are plain `image` layers.
+- **Styling** — `applyShapeStyle()` syncs `fill`/`stroke`/`strokeWidth` from the
+  shape toolbar onto the selected shape; arrow fill is mirrored to stroke so the
+  pointer stays visible.
+- **UI** — the Shapes tool toggles `#shapes-panel` (shape grid + sticker grid).
+  The `shape-toolbar` (`st-fill`, `st-stroke`, `st-stroke-width`) only shows
+  while a shape is selected.
+
+### 3.9 Video base layer
+
+`addVideoBaseLayer(fileOrUrl)`:
+- A `<video>` element is created with `loop`, `muted`, `playsinline`,
+  `crossOrigin="anonymous"`, fed from a data URL (files are read via
+  `FileReader`).
+- A `Konva.Image` bound to the video element fills the whole canvas
+  (`x/y = 0`, `width/height = canvasW/H`) and is `moveToBottom()` so it behaves
+  as a full-canvas base layer beneath everything else. It is non-draggable and
+  `listening: false` (never intercepts pointer events).
+- `loadeddata` → record `naturalW/H`, kick off muted autoplay; the `play` event
+  starts the shared rAF loop (`rafId`), and each `tick()` redraws the layer so
+  new video frames are sampled (`batchDraw()`).
+- Entries are registered as `video` layers and tracked in the `videos` `Map`
+  so `purgeAllNodes()` can pause/detach them.
+- **Video toolbar** (`#video-toolbar`) appears on selection: play/pause, mute/
+  unmute, and replace-video (re-runs the add flow against the existing entry).
+- Videos are serialized like images: `src` (Blossom CDN URL when available,
+  else the data URL), `mime`, `sha256`, `naturalW/H`, `muted`, `volume`.
+
+### 3.10 Blossom BUD-01 asset hashing & upload
+
+`static/js/blossom_uploader.js` (global `window.BlossomUploader`):
+
+- `sha256Hex(buffer)` — Web Crypto SHA-256 over the raw file bytes.
+- `upload(buffer, mime, filename)` — computes the digest, derives an extension
+  (`extFor`), then `PUT`s the bytes to the first reachable endpoint
+  (`https://cdn.iyou.me/upload`, falling back to `http://127.0.0.1:9002/upload`),
+  sending `X-Blossom-SHA-256`. Success yields a content-addressed URL of the
+  form `<origin>/<sha256>.<ext>`.
+- `buildNip94(media)` — pure builder for a Nostr **kind:1063** media event with
+  tags `url`, `x` (sha256), `m`, `dim`, `alt`, `size` and empty
+  `pubkey`/`id`/`sig` placeholders (unsigned).
+- **Engine wiring** — `attachBlossom(entry, file, buffer)` fires on every image/
+  GIF/video add and on video replace; it uploads in the background and stores the
+  result on the layer entry (`entry.blossom = {sha256, url, mime, size}`),
+  downgrading gracefully to `null` on failure. `saveProject()` awaits
+  `pendingBlossomReady(8000)` (race of `Promise.allSettled` vs. timeout) so the
+  manifest can include Blossom URLs. When a GIF is Blossom-backed, `frames[]`
+  is serialized as `[]` to avoid base64 bloat.
+- **NIP-94 modal** — the Share button (`#btn-nip94`) opens `#nip94-modal`,
+  builds the event for the selected media via `buildNip94`, and lets the user
+  copy the unsigned JSON (`#nip94-copy`) for signing elsewhere.
+
+### 3.11 Undo / redo (snapshot history)
+
+- `pushHistory()` snapshots the whole composition via `snapshotState()`
+  (a serialized `buildManifest()` string), skips no-op snapshots by comparing
+  against the current stack top, truncates any redo tail, and caps the stack at
+  `HISTORY_DEPTH`.
+- Snapshot points are pushed *before* each mutation: add/remove/reorder, text
+  and shape/style toolbar changes, and the drag/transform **end** events
+  (`dragend`, `transformend`) so gestures collapse to a single step rather than
+  one snapshot per pointer move.
+- `undo()`/`redo()` move the index and `applyHistoryState()`, which disables
+  recording, calls `purgeAllNodes()` and `restoreManifest(JSON.parse(serialized))`
+  (the full build/teardown path), then re-enables recording.
+- Keyboard: `Ctrl/Cmd+Z` undo, `Ctrl/Cmd+Shift+Z` and `Ctrl/Cmd+Y` redo,
+  `Delete`/`Backspace` deletes the selected layer (select tool only). Inputs
+  (INPUT/TEXTAREA/SELECT) are excluded so typing never triggers history.
+
+### 3.12 WebM animated export (`MediaRecorder`)
+
+`exportAnimatedLoop()` records a short WebM of the live stage:
+
+- Picks the first supported mime type from
+  `["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]`
+  (`recorderMime()`); degrades with a badge if `MediaRecorder`/`captureStream`
+  are unavailable.
+- Renders `stage.toCanvas()`, starts a `captureStream(30)` pump that re-copies
+  the stage's content canvas every frame, and records at
+  `videoBitsPerSecond: 10_000_000` for `RECORD_DURATION` ms.
+- The transformer is detached during capture and re-attached afterwards
+  (`restoreTransformerAfterRecording`); a progress badge shows the render %;
+  the resulting blob downloads as `iyou_draw_export_<timestamp>.webm`.
+- Caveat: exported video reflects the live canvas (and any base video layer),
+  so tainted images would silently export transparent pixels.
+
 ---
 
 ## 4. Operational notes
@@ -346,8 +469,54 @@ commits as well.
 - `python manage.py check` must stay clean (CI gate).
 - Add browser libraries via CDN `<script>` in `studio.html` — the frontend has
   **no bundler**. New globals must be browser-global, not CommonJS/ESM.
-- Do not store uploaded binaries on disk: images/GIFs are serialized into
-  `manifest_data` as data URLs (accepted trade-off for the current single-user
-  MVP; see Phase 2 asset hashing milestone).
+- Do not store uploaded binaries on disk: images/GIFs/videos are serialized
+  into `manifest_data` as data URLs, **and** concurrently hashed and uploaded to
+  the Blossom endpoint (`attachBlossom`) so manifests carry a content-addressed
+  `src` URL + `sha256`. If the Blossom upload fails, the data URL remains the
+  source of truth (graceful degradation). Blossom-backed GIFs drop `frames[]`
+  to avoid base64 bloat.
+- The Blossom CDN (`cdn.iyou.me`) may be unreachable in dev; the uploader
+  falls back to `http://127.0.0.1:9002/upload`. NIP-94 events built in the
+  Share modal are **unsigned** — a NIP-07 signer integration is still pending
+  (see TODO.md).
 - Keep the manifest schema bump-safe: `version` is reserved for migration
   logic in `restoreManifest()`.
+
+---
+
+## 5. Testing
+
+Run the full backend suite and the system check:
+
+```bash
+.venv/bin/python manage.py test apps.canvas
+.venv/bin/python manage.py check
+uv run ruff check apps/canvas/
+```
+
+### 5.1 Unit test matrix (`apps/canvas/tests/`)
+
+| File          | Test class                | Case                                          | Asserts                                          |
+|---------------|---------------------------|-----------------------------------------------|--------------------------------------------------|
+| `test_models.py` | `CanvasProjectModelTests` | `test_default_values`                       | defaults: title "Untitled Collage", 1080×1920, "9:16", `manifest_data == {}` |
+|               |                           | `test_str_representation`                   | `str()` returns the title / default title        |
+|               |                           | `test_save_persists_manifest`               | create with manifest → row round-trips `layers`  |
+|               |                           | `test_ordering_newest_first`                | `ordering=["-updated_at"]` returns newest first  |
+| `test_views.py`  | `StudioViewTests`        | `test_studio_returns_200`                   | GET `/canvas/studio/` → 200, template used, `project is None` |
+|               |                           | `test_studio_passes_manifest_to_context`    | GET `/canvas/studio/<pk>/` → 200, context project carries manifest |
+|               |                           | `test_studio_404_for_missing_project`       | unknown pk → 404                                 |
+|               | `ProjectSaveTests`       | `test_save_creates_project`                 | POST valid → 200, `{"status":"ok","project_id":…}`, row + manifest persisted |
+|               |                           | `test_save_updates_existing_project`        | POST with `id` → same row updated, count still 1 |
+|               |                           | `test_save_defaults_title_and_manifest`     | missing title/manifest → defaults applied        |
+|               |                           | `test_save_rejects_invalid_json`            | `"not json {{{"` → 400, no row created          |
+|               |                           | `test_save_rejects_empty_body`              | empty body → 400                                 |
+|               |                           | `test_save_rejects_non_object_json`         | JSON array payload → 400                         |
+|               |                           | `test_save_rejects_bad_dimensions`          | non-int / non-positive width,height → 400        |
+|               | `ProjectDetailTests`     | `test_detail_returns_stored_manifest`       | GET `/canvas/api/projects/<pk>/` → 200, echo of `manifest_data`, dims, ratio |
+|               |                           | `test_detail_404_for_missing_project`       | unknown pk → 404                                 |
+
+Coverage: model defaults/str/ordering, studio render + context, save
+create-or-update + response contract, graceful 400 rejection paths, and the
+detail echo endpoint. Frontend behavior (canvas engine, GIF/video/blossom) is
+covered by the CDP scripts (`iyou_cdp.mjs`, `iyou_video_cdp.mjs`,
+`iyou_blossom_cdp.mjs`) — see AGENT.md.
