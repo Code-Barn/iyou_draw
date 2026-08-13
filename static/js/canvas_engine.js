@@ -136,6 +136,11 @@
   var stStrokeWidth = document.getElementById("st-stroke-width");
   var shapesPanel = document.getElementById("shapes-panel");
   var toolShapes = document.getElementById("tool-shapes");
+  var primaryColorPicker = document.getElementById("primary-color-picker");
+  var qpSwatches = document.getElementById("qp-swatches");
+  var brushSizeInput = document.getElementById("brush-size");
+  var brushSizeLabel = document.getElementById("brush-size-label");
+  var toolBucket = document.getElementById("tool-bucket");
   var ttShadow = document.getElementById("tt-shadow");
   var ttShadowX = document.getElementById("tt-shadow-x");
   var ttShadowY = document.getElementById("tt-shadow-y");
@@ -184,8 +189,10 @@
   var layers = [];
   var selectedId = null;
   var tool = "select";
-  var brushColor = "#ffffff";
-  var brushSize = 6;
+  var activeColor = "#ffffff";
+  var activeBrushSize = 5;
+  var backgroundFill = null;
+  var backgroundNode = null;
   var drawing = false;
   var drawingLine = null;
   var gifs = new Map();
@@ -226,6 +233,10 @@
     stage.height(h);
     host.style.width = w + "px";
     host.style.height = h + "px";
+    if (backgroundNode) {
+      backgroundNode.width(w);
+      backgroundNode.height(h);
+    }
     aspectRatio = ratioLabel(w, h);
     fitStage();
   }
@@ -284,8 +295,9 @@
 
   function reapplyZOrder() {
     layers.slice().reverse().forEach(function (entry, i) {
-      entry.node.zIndex(i);
+      entry.node.zIndex(i + 1);
     });
+    if (backgroundNode) backgroundNode.zIndex(0);
     transformer.moveToTop();
   }
 
@@ -529,6 +541,7 @@
     showTextToolbar(entry);
     showShapeToolbar(entry);
     showVideoToolbar(entry);
+    syncColorFromSelection();
     layer.batchDraw();
     renderLayers();
   }
@@ -1068,8 +1081,8 @@
     var isEraser = tool === "eraser";
     drawingLine = new Konva.Line({
       points: [pos.x, pos.y],
-      stroke: isEraser ? "#000000" : brushColor,
-      strokeWidth: isEraser ? brushSize * 3 : brushSize,
+      stroke: isEraser ? "#000000" : activeColor,
+      strokeWidth: isEraser ? activeBrushSize * 3 : activeBrushSize,
       lineCap: "round",
       lineJoin: "round",
       globalCompositeOperation: isEraser ? "destination-out" : "source-over",
@@ -1101,7 +1114,256 @@
     layer.batchDraw();
   }
 
+  // ---------- color & bucket ----------
+
+  function setActiveColor(color) {
+    activeColor = color;
+    if (primaryColorPicker) primaryColorPicker.value = color;
+    if (qpSwatches) {
+      var swatches = qpSwatches.querySelectorAll(".swatch");
+      for (var i = 0; i < swatches.length; i++) {
+        swatches[i].classList.toggle("active", swatches[i].dataset.color === color);
+      }
+    }
+    var textEntry = selectedTextEntry();
+    if (textEntry) {
+      entryText(textEntry).fill(color);
+      if (ttFill) ttFill.value = color;
+    }
+    var shapeEntry = selectedId && layerMap.get(selectedId);
+    if (shapeEntry && shapeEntry.type === "shape") {
+      shapeEntry.node.fill(color);
+      if (shapeEntry.shapeType === "arrow") shapeEntry.node.stroke(color);
+      if (stFill) stFill.value = color;
+    }
+    layer.batchDraw();
+  }
+
+  function syncColorFromSelection() {
+    var entry = selectedId && layerMap.get(selectedId);
+    if (!entry) return;
+    var color = null;
+    if (entry.type === "text") color = entryText(entry).fill();
+    else if (entry.type === "shape") color = entry.node.fill();
+    if (color) setActiveColor(color);
+  }
+
+  function hexToRgb(hex) {
+    var m = /^#([0-9a-fA-F]{6})$/.exec(hex);
+    if (!m) return null;
+    var n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function setBackground(color) {
+    backgroundFill = color || null;
+    if (!backgroundFill) {
+      if (backgroundNode) {
+        backgroundNode.destroy();
+        backgroundNode = null;
+      }
+      layer.batchDraw();
+      return;
+    }
+    if (!backgroundNode) {
+      backgroundNode = new Konva.Rect({
+        x: 0,
+        y: 0,
+        width: canvasW,
+        height: canvasH,
+        fill: backgroundFill,
+        listening: false,
+      });
+      layer.add(backgroundNode);
+    } else {
+      backgroundNode.fill(backgroundFill);
+    }
+    backgroundNode.zIndex(0);
+    layer.batchDraw();
+  }
+
+  function layerNativeCanvas() {
+    try {
+      var c = layer.getCanvas();
+      return c && c._canvas ? c._canvas : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function floodFillImage(src, sx, sy) {
+    var w = src.width;
+    var h = src.height;
+    var data = src.data;
+    var o0 = (sy * w + sx) * 4;
+    var tr = data[o0], tg = data[o0 + 1], tb = data[o0 + 2], ta = data[o0 + 3];
+    var fillRgb = hexToRgb(activeColor);
+    if (!fillRgb) return null;
+    var TOL = 10;
+    var total = w * h;
+    var visited = new Uint8Array(total);
+    var stack = new Int32Array(total);
+    var sp = 0;
+    var outData = new Uint8ClampedArray(data.length);
+    var touchesEdge = (sx === 0 || sy === 0 || sx === w - 1 || sy === h - 1);
+    stack[sp++] = sy * w + sx;
+    visited[sy * w + sx] = 1;
+    var fr = fillRgb[0], fg = fillRgb[1], fb = fillRgb[2];
+
+    while (sp > 0) {
+      var idx = stack[--sp];
+      var px = idx % w;
+      var py = (idx / w) | 0;
+      var o = idx * 4;
+      outData[o] = fr;
+      outData[o + 1] = fg;
+      outData[o + 2] = fb;
+      outData[o + 3] = 255;
+      if (px === 0 || py === 0 || px === w - 1 || py === h - 1) touchesEdge = true;
+      var ni = idx - 1;
+      if (px > 0 && !visited[ni]) {
+        visited[ni] = 1;
+        var oi = ni * 4;
+        var dr = data[oi] - tr; if (dr < 0) dr = -dr;
+        var dg = data[oi + 1] - tg; if (dg < 0) dg = -dg;
+        var db = data[oi + 2] - tb; if (db < 0) db = -db;
+        var da = data[oi + 3] - ta; if (da < 0) da = -da;
+        if (dr <= TOL && dg <= TOL && db <= TOL && da <= TOL) stack[sp++] = ni;
+      }
+      ni = idx + 1;
+      if (px < w - 1 && !visited[ni]) {
+        visited[ni] = 1;
+        oi = ni * 4;
+        dr = data[oi] - tr; if (dr < 0) dr = -dr;
+        dg = data[oi + 1] - tg; if (dg < 0) dg = -dg;
+        db = data[oi + 2] - tb; if (db < 0) db = -db;
+        da = data[oi + 3] - ta; if (da < 0) da = -da;
+        if (dr <= TOL && dg <= TOL && db <= TOL && da <= TOL) stack[sp++] = ni;
+      }
+      ni = idx - w;
+      if (py > 0 && !visited[ni]) {
+        visited[ni] = 1;
+        oi = ni * 4;
+        dr = data[oi] - tr; if (dr < 0) dr = -dr;
+        dg = data[oi + 1] - tg; if (dg < 0) dg = -dg;
+        db = data[oi + 2] - tb; if (db < 0) db = -db;
+        da = data[oi + 3] - ta; if (da < 0) da = -da;
+        if (dr <= TOL && dg <= TOL && db <= TOL && da <= TOL) stack[sp++] = ni;
+      }
+      ni = idx + w;
+      if (py < h - 1 && !visited[ni]) {
+        visited[ni] = 1;
+        oi = ni * 4;
+        dr = data[oi] - tr; if (dr < 0) dr = -dr;
+        dg = data[oi + 1] - tg; if (dg < 0) dg = -dg;
+        db = data[oi + 2] - tb; if (db < 0) db = -db;
+        da = data[oi + 3] - ta; if (da < 0) da = -da;
+        if (dr <= TOL && dg <= TOL && db <= TOL && da <= TOL) stack[sp++] = ni;
+      }
+    }
+
+    return { imageData: new ImageData(outData, w, h), touchesEdge: touchesEdge };
+  }
+
+  function addBucketFillLayer(filled) {
+    var out = document.createElement("canvas");
+    out.width = filled.width;
+    out.height = filled.height;
+    out.getContext("2d").putImageData(filled.imageData, 0, 0);
+    var src = out.toDataURL("image/png");
+    var node = new Konva.Image({
+      image: out,
+      x: 0,
+      y: 0,
+      width: filled.width,
+      height: filled.height,
+      draggable: false,
+      listening: false,
+    });
+    layer.add(node);
+    var entry = {
+      id: uid(),
+      type: "image",
+      name: "Bucket Fill",
+      visible: true,
+      locked: false,
+      node: node,
+      bucket: true,
+      bucketSrc: src,
+      mime: "image/png",
+      naturalW: filled.width,
+      naturalH: filled.height,
+    };
+    layerMap.set(entry.id, entry);
+    layers.push(entry);
+    renderLayers();
+    reapplyZOrder();
+    layer.batchDraw();
+  }
+
+  function rasterBucketFill(x, y) {
+    var src;
+    try {
+      var nativeCanvas = layerNativeCanvas();
+      if (!nativeCanvas) throw new Error("no canvas");
+      var tmp = document.createElement("canvas");
+      tmp.width = canvasW;
+      tmp.height = canvasH;
+      var tctx = tmp.getContext("2d", { willReadFrequently: true });
+      tctx.drawImage(nativeCanvas, 0, 0, canvasW, canvasH);
+      src = tctx.getImageData(0, 0, canvasW, canvasH);
+    } catch (err) {
+      setBackground(activeColor);
+      pushHistory();
+      return;
+    }
+    var filled = floodFillImage(src, x, y);
+    if (!filled) {
+      setBackground(activeColor);
+      pushHistory();
+      return;
+    }
+    if (filled.touchesEdge) {
+      setBackground(activeColor);
+    } else {
+      addBucketFillLayer(filled);
+    }
+    pushHistory();
+  }
+
+  function handleBucketClick() {
+    var pos = stagePointer();
+    var x = Math.round(pos.x);
+    var y = Math.round(pos.y);
+    if (x < 0 || y < 0 || x >= canvasW || y >= canvasH) return;
+
+    var shape = stage.getIntersection(pos);
+    var id = shape && shape !== transformer ? nodeIdFor(shape) : null;
+    var entry = id && layerMap.get(id);
+
+    if (entry && !entry.locked && (entry.type === "shape" || entry.type === "text" || entry.type === "line")) {
+      if (entry.type === "line") {
+        entry.node.stroke(activeColor);
+      } else if (entry.type === "text") {
+        entryText(entry).fill(activeColor);
+      } else {
+        entry.node.fill(activeColor);
+        if (entry.shapeType === "arrow") entry.node.stroke(activeColor);
+      }
+      layer.batchDraw();
+      selectNode(entry.id);
+      pushHistory();
+      return;
+    }
+
+    rasterBucketFill(x, y);
+  }
+
   function onStageClick() {
+    if (tool === "bucket") {
+      handleBucketClick();
+      return;
+    }
     if (tool !== "select") return;
     var shape = stage.getIntersection(stagePointer());
     if (shape && shape !== transformer) {
@@ -1131,6 +1393,7 @@
   function clearCanvas() {
     pushHistory();
     purgeAllNodes();
+    setBackground(null);
     renderLayers();
     layer.batchDraw();
   }
@@ -1531,11 +1794,13 @@
       } else if (entry.type === "image") {
         Object.assign(a, baseAttrs(node, base));
         var img = node.image();
-        a.src = entry.blossom && entry.blossom.url ? entry.blossom.url : (img && img.src ? img.src : null);
+        a.src = entry.bucket && entry.bucketSrc ? entry.bucketSrc
+          : (entry.blossom && entry.blossom.url ? entry.blossom.url : (img && img.src ? img.src : null));
         a.mime = entry.mime || null;
         a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
         a.naturalW = entry.naturalW || null;
         a.naturalH = entry.naturalH || null;
+        a.bucket = !!entry.bucket;
       } else if (entry.type === "gif") {
         Object.assign(a, baseAttrs(node, base));
         var rt = gifs.get(entry.id);
@@ -1567,9 +1832,12 @@
       return a;
     });
 
+    var canvasMeta = { width: canvasW, height: canvasH, aspectRatio: aspectRatio };
+    if (backgroundFill) canvasMeta.backgroundColor = backgroundFill;
+
     return {
       version: 1,
-      canvas: { width: canvasW, height: canvasH, aspectRatio: aspectRatio },
+      canvas: canvasMeta,
       layers: manifestLayers,
     };
   }
@@ -1792,6 +2060,7 @@
   function restoreManifest(manifest) {
     if (!manifest || !manifest.canvas) return;
     applyCanvasSize(manifest.canvas.width || 1080, manifest.canvas.height || 1920);
+    setBackground(manifest.canvas.backgroundColor || null);
     (manifest.layers || []).slice().reverse().forEach(createNodeFromAttrs);
     reapplyZOrder();
     renderLayers();
@@ -1848,7 +2117,9 @@
     } else if (a.type === "image") {
       if (!a.src) return;
       node = new Konva.Image({
-        x: a.x, y: a.y, width: a.width, height: a.height, draggable: !a.locked,
+        x: a.x, y: a.y, width: a.width, height: a.height,
+        draggable: a.bucket ? false : !a.locked,
+        listening: a.bucket ? false : true,
       });
       loadImage(a.src).then(function (img) {
         node.image(img);
@@ -1987,6 +2258,7 @@
       extra.mime = a.mime || null;
       extra.naturalW = a.naturalW || null;
       extra.naturalH = a.naturalH || null;
+      extra.bucket = !!a.bucket;
       if (a.sha256) {
         extra.blossom = { url: a.src, sha256: a.sha256, mime: a.mime };
       }
@@ -2293,6 +2565,39 @@
     setTool(tool === "eraser" ? "select" : "eraser");
   });
 
+  if (toolBucket) {
+    toolBucket.addEventListener("click", function () {
+      setTool(tool === "bucket" ? "select" : "bucket");
+    });
+  }
+
+  if (primaryColorPicker) {
+    primaryColorPicker.addEventListener("input", function () {
+      setActiveColor(primaryColorPicker.value);
+    });
+    primaryColorPicker.addEventListener("change", function () {
+      var sel = selectedId && layerMap.get(selectedId);
+      if (sel && (sel.type === "text" || sel.type === "shape")) pushHistory();
+    });
+  }
+
+  if (qpSwatches) {
+    qpSwatches.addEventListener("click", function (e) {
+      var sw = e.target.closest(".swatch");
+      if (!sw) return;
+      setActiveColor(sw.dataset.color);
+      var sel = selectedId && layerMap.get(selectedId);
+      if (sel && (sel.type === "text" || sel.type === "shape")) pushHistory();
+    });
+  }
+
+  if (brushSizeInput) {
+    brushSizeInput.addEventListener("input", function () {
+      activeBrushSize = parseInt(brushSizeInput.value, 10) || 5;
+      if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
+    });
+  }
+
   fileInput.addEventListener("change", function () {
     var file = fileInput.files[0];
     if (file) addImageFromFile(file, null);
@@ -2369,6 +2674,8 @@
   // ---------- boot ----------
 
   applyCanvasSize(canvasW, canvasH);  setRatioButtons();
+  if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
+  setActiveColor(activeColor);
   if (projectId) loadProject();
   seedHistory();
 })();

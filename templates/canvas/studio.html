@@ -59,6 +59,27 @@
         <button id="btn-export-webm" class="btn" title="Record a 4-second animated WebM loop">Export Animated (WebM)</button>
         <button id="btn-nip94" class="btn" title="Share selected media as a Nostr kind:1063 event">Share as Nostr Media</button>
       </div>
+
+      <div class="topbar-group quick-palette">
+        <label class="qp-picker" title="Primary color">
+          <input type="color" id="primary-color-picker" value="#ffffff">
+        </label>
+        <div class="qp-swatches" id="qp-swatches">
+          <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="#ffffff"></button>
+          <button type="button" class="swatch" data-color="#000000" style="background:#000000" title="#000000"></button>
+          <button type="button" class="swatch" data-color="#ff2a85" style="background:#ff2a85" title="#ff2a85"></button>
+          <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" title="#10b981"></button>
+          <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6" title="#3b82f6"></button>
+          <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="#f59e0b"></button>
+          <button type="button" class="swatch" data-color="#a855f7" style="background:#a855f7" title="#a855f7"></button>
+          <button type="button" class="swatch" data-color="#ef4444" style="background:#ef4444" title="#ef4444"></button>
+        </div>
+        <label class="qp-brush" title="Brush size">
+          Brush
+          <input type="range" id="brush-size" min="1" max="50" value="5">
+          <span id="brush-size-label" class="brush-size-label">5</span>
+        </label>
+      </div>
     </header>
 
     <div id="text-toolbar" class="text-toolbar" hidden>
@@ -140,6 +161,10 @@
         <button class="tool" id="tool-eraser" title="Eraser">
           <span class="tool-icon">◻</span>
           <span class="tool-label">Eraser</span>
+        </button>
+        <button class="tool" id="tool-bucket" title="Paint bucket (flood fill)">
+          <span class="tool-icon">🪣</span>
+          <span class="tool-label">Bucket</span>
         </button>
 
         <div class="shapes-panel" id="shapes-panel" hidden>
