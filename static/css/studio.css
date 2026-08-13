@@ -36,12 +36,13 @@ html, body {
   display: flex;
   align-items: center;
   gap: 16px;
-  height: var(--topbar-h);
-  padding: 0 14px;
+  min-height: var(--topbar-h);
+  padding: 6px 14px;
   background: var(--bg-raised);
   border-bottom: 1px solid var(--border);
   flex: 0 0 auto;
   overflow-x: auto;
+  overflow-y: visible;
   white-space: nowrap;
 }
 
@@ -149,10 +150,17 @@ html, body {
 
 /* ---------- Quick palette (color + brush) ---------- */
 .quick-palette {
-  gap: 10px;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
   padding-left: 12px;
   border-left: 1px solid var(--border);
+}
+
+.qp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .qp-picker input[type="color"] {
@@ -166,14 +174,14 @@ html, body {
 }
 
 .qp-swatches {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(8, 16px);
+  gap: 3px;
 }
 
 .swatch {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   padding: 0;
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.35);
@@ -181,13 +189,34 @@ html, body {
   transition: transform 0.1s, box-shadow 0.12s;
 }
 
-.swatch:hover { transform: scale(1.15); }
+.swatch:hover { transform: scale(1.2); }
 
 .swatch.active {
   box-shadow: 0 0 0 2px var(--accent), 0 0 0 3px rgba(79, 140, 255, 0.4);
 }
 
-.qp-brush {
+.qp-recent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qp-recent-label {
+  color: var(--text-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+.qp-recent-swatches {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.qp-brush,
+.qp-opacity {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -196,13 +225,15 @@ html, body {
   white-space: nowrap;
 }
 
-.qp-brush input[type="range"] {
-  width: 90px;
+.qp-brush input[type="range"],
+.qp-opacity input[type="range"] {
+  width: 80px;
   accent-color: var(--accent);
   cursor: pointer;
 }
 
-.brush-size-label {
+.brush-size-label,
+.opacity-label {
   min-width: 20px;
   text-align: center;
   color: var(--text);
@@ -428,6 +459,17 @@ html, body {
 
 .text-toolbar .shadow-controls input[type="number"] {
   width: 56px;
+}
+
+.text-toolbar .effect-value {
+  min-width: 26px;
+  text-align: center;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.text-toolbar #ef-blend {
+  min-width: 110px;
 }
 
 .text-toolbar .shadow-controls label {

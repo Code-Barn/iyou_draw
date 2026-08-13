@@ -61,24 +61,45 @@
       </div>
 
       <div class="topbar-group quick-palette">
-        <label class="qp-picker" title="Primary color">
-          <input type="color" id="primary-color-picker" value="#ffffff">
-        </label>
-        <div class="qp-swatches" id="qp-swatches">
-          <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="#ffffff"></button>
-          <button type="button" class="swatch" data-color="#000000" style="background:#000000" title="#000000"></button>
-          <button type="button" class="swatch" data-color="#ff2a85" style="background:#ff2a85" title="#ff2a85"></button>
-          <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" title="#10b981"></button>
-          <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6" title="#3b82f6"></button>
-          <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="#f59e0b"></button>
-          <button type="button" class="swatch" data-color="#a855f7" style="background:#a855f7" title="#a855f7"></button>
-          <button type="button" class="swatch" data-color="#ef4444" style="background:#ef4444" title="#ef4444"></button>
+        <div class="qp-row">
+          <label class="qp-picker" title="Primary color">
+            <input type="color" id="primary-color-picker" value="#ffffff">
+          </label>
+          <div class="qp-swatches" id="qp-swatches">
+            <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="#ffffff"></button>
+            <button type="button" class="swatch" data-color="#000000" style="background:#000000" title="#000000"></button>
+            <button type="button" class="swatch" data-color="#7f7f7f" style="background:#7f7f7f" title="#7f7f7f"></button>
+            <button type="button" class="swatch" data-color="#c3c3c3" style="background:#c3c3c3" title="#c3c3c3"></button>
+            <button type="button" class="swatch" data-color="#880015" style="background:#880015" title="#880015"></button>
+            <button type="button" class="swatch" data-color="#ed1c24" style="background:#ed1c24" title="#ed1c24"></button>
+            <button type="button" class="swatch" data-color="#ff7f27" style="background:#ff7f27" title="#ff7f27"></button>
+            <button type="button" class="swatch" data-color="#fff200" style="background:#fff200" title="#fff200"></button>
+            <button type="button" class="swatch" data-color="#22b14c" style="background:#22b14c" title="#22b14c"></button>
+            <button type="button" class="swatch" data-color="#00a2e8" style="background:#00a2e8" title="#00a2e8"></button>
+            <button type="button" class="swatch" data-color="#3f48cc" style="background:#3f48cc" title="#3f48cc"></button>
+            <button type="button" class="swatch" data-color="#a349a4" style="background:#a349a4" title="#a349a4"></button>
+            <button type="button" class="swatch" data-color="#ff2a85" style="background:#ff2a85" title="#ff2a85"></button>
+            <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" title="#10b981"></button>
+            <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="#f59e0b"></button>
+            <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6" title="#3b82f6"></button>
+          </div>
         </div>
-        <label class="qp-brush" title="Brush size">
-          Brush
-          <input type="range" id="brush-size" min="1" max="50" value="5">
-          <span id="brush-size-label" class="brush-size-label">5</span>
-        </label>
+        <div class="qp-row">
+          <div class="qp-recent" id="qp-recent" hidden>
+            <span class="qp-recent-label">Recent</span>
+            <div class="qp-recent-swatches" id="qp-recent-swatches"></div>
+          </div>
+          <label class="qp-brush" title="Brush size">
+            Brush
+            <input type="range" id="brush-size" min="1" max="50" value="5">
+            <span id="brush-size-label" class="brush-size-label">5</span>
+          </label>
+          <label class="qp-opacity" title="Opacity">
+            Opacity
+            <input type="range" id="opacity" min="0" max="100" value="100">
+            <span id="opacity-label" class="opacity-label">100%</span>
+          </label>
+        </div>
       </div>
     </header>
 
@@ -113,6 +134,34 @@
       <label>Fill <input id="st-fill" type="color" value="#4f8cff"></label>
       <label>Stroke <input id="st-stroke" type="color" value="#ffffff">
         <input id="st-stroke-width" type="number" min="0" max="30" value="2" title="Stroke width"></label>
+    </div>
+
+    <div id="effects-toolbar" class="text-toolbar" hidden>
+      <span class="video-toolbar-title">Effects &amp; Blend</span>
+      <label>Brightness
+        <input id="ef-brightness" type="range" min="-100" max="100" value="0">
+        <span id="ef-brightness-label" class="effect-value">0</span>
+      </label>
+      <label>Contrast
+        <input id="ef-contrast" type="range" min="-100" max="100" value="0">
+        <span id="ef-contrast-label" class="effect-value">0</span>
+      </label>
+      <label>Blur
+        <input id="ef-blur" type="range" min="0" max="30" value="0">
+        <span id="ef-blur-label" class="effect-value">0</span>
+      </label>
+      <label><input id="ef-grayscale" type="checkbox"> Grayscale</label>
+      <label>Blend
+        <select id="ef-blend">
+          <option value="source-over">Normal</option>
+          <option value="multiply">Multiply</option>
+          <option value="screen">Screen</option>
+          <option value="overlay">Overlay</option>
+          <option value="darken">Darken</option>
+          <option value="lighten">Lighten</option>
+          <option value="color-dodge">Color Dodge</option>
+        </select>
+      </label>
     </div>
 
     <div id="video-toolbar" class="text-toolbar" hidden>
@@ -165,6 +214,10 @@
         <button class="tool" id="tool-bucket" title="Paint bucket (flood fill)">
           <span class="tool-icon">🪣</span>
           <span class="tool-label">Bucket</span>
+        </button>
+        <button class="tool" id="tool-eyedropper" title="Eyedropper / color picker">
+          <span class="tool-icon">🧪</span>
+          <span class="tool-label">Eyedropper</span>
         </button>
 
         <div class="shapes-panel" id="shapes-panel" hidden>

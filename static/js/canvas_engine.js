@@ -14,7 +14,7 @@
   var TEXT_ATTRS = [
     "text", "fontSize", "fontFamily", "fontStyle", "fontVariant", "fill",
     "align", "stroke", "strokeWidth", "lineHeight", "letterSpacing",
-    "padding", "wrap", "width",
+    "padding", "wrap", "width", "opacity",
     "shadowColor", "shadowBlur", "shadowOffsetX", "shadowOffsetY"
   ];
 
@@ -138,9 +138,14 @@
   var toolShapes = document.getElementById("tool-shapes");
   var primaryColorPicker = document.getElementById("primary-color-picker");
   var qpSwatches = document.getElementById("qp-swatches");
+  var qpRecent = document.getElementById("qp-recent");
+  var qpRecentSwatches = document.getElementById("qp-recent-swatches");
   var brushSizeInput = document.getElementById("brush-size");
   var brushSizeLabel = document.getElementById("brush-size-label");
+  var opacityInput = document.getElementById("opacity");
+  var opacityLabel = document.getElementById("opacity-label");
   var toolBucket = document.getElementById("tool-bucket");
+  var toolEyedropper = document.getElementById("tool-eyedropper");
   var ttShadow = document.getElementById("tt-shadow");
   var ttShadowX = document.getElementById("tt-shadow-x");
   var ttShadowY = document.getElementById("tt-shadow-y");
@@ -153,6 +158,15 @@
   var nip94Json = document.getElementById("nip94-json");
   var nip94Copy = document.getElementById("nip94-copy");
   var nip94Close = document.getElementById("nip94-close");
+  var effectsToolbar = document.getElementById("effects-toolbar");
+  var efBrightness = document.getElementById("ef-brightness");
+  var efBrightnessLabel = document.getElementById("ef-brightness-label");
+  var efContrast = document.getElementById("ef-contrast");
+  var efContrastLabel = document.getElementById("ef-contrast-label");
+  var efBlur = document.getElementById("ef-blur");
+  var efBlurLabel = document.getElementById("ef-blur-label");
+  var efGrayscale = document.getElementById("ef-grayscale");
+  var efBlend = document.getElementById("ef-blend");
   var videoToolbar = document.getElementById("video-toolbar");
   var vtPlay = document.getElementById("vt-play");
   var vtMute = document.getElementById("vt-mute");
@@ -191,6 +205,8 @@
   var tool = "select";
   var activeColor = "#ffffff";
   var activeBrushSize = 5;
+  var activeOpacity = 1;
+  var recentColors = [];
   var backgroundFill = null;
   var backgroundNode = null;
   var drawing = false;
@@ -540,8 +556,10 @@
     }
     showTextToolbar(entry);
     showShapeToolbar(entry);
+    showEffectsToolbar(entry);
     showVideoToolbar(entry);
     syncColorFromSelection();
+    syncOpacityFromSelection();
     layer.batchDraw();
     renderLayers();
   }
@@ -554,6 +572,7 @@
     }
     hideTextToolbar();
     hideShapeToolbar();
+    hideEffectsToolbar();
     hideVideoToolbar();
     layer.batchDraw();
   }
@@ -1085,6 +1104,7 @@
       strokeWidth: isEraser ? activeBrushSize * 3 : activeBrushSize,
       lineCap: "round",
       lineJoin: "round",
+      opacity: activeOpacity,
       globalCompositeOperation: isEraser ? "destination-out" : "source-over",
     });
     layer.add(drawingLine);
@@ -1114,17 +1134,12 @@
     layer.batchDraw();
   }
 
-  // ---------- color & bucket ----------
+  // ---------- color, opacity & eyedropper ----------
 
   function setActiveColor(color) {
     activeColor = color;
     if (primaryColorPicker) primaryColorPicker.value = color;
-    if (qpSwatches) {
-      var swatches = qpSwatches.querySelectorAll(".swatch");
-      for (var i = 0; i < swatches.length; i++) {
-        swatches[i].classList.toggle("active", swatches[i].dataset.color === color);
-      }
-    }
+    updateSwatchActive(color);
     var textEntry = selectedTextEntry();
     if (textEntry) {
       entryText(textEntry).fill(color);
@@ -1139,6 +1154,56 @@
     layer.batchDraw();
   }
 
+  function updateSwatchActive(color) {
+    document.querySelectorAll(".quick-palette .swatch").forEach(function (sw) {
+      sw.classList.toggle("active", sw.dataset.color === color);
+    });
+  }
+
+  function addRecentColor(color) {
+    if (!color) return;
+    var i = recentColors.indexOf(color);
+    if (i > -1) recentColors.splice(i, 1);
+    recentColors.unshift(color);
+    if (recentColors.length > 8) recentColors.pop();
+    renderRecentColors();
+  }
+
+  function renderRecentColors() {
+    if (!qpRecentSwatches) return;
+    qpRecentSwatches.innerHTML = "";
+    recentColors.forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "swatch";
+      b.dataset.color = c;
+      b.style.background = c;
+      b.title = c;
+      qpRecentSwatches.appendChild(b);
+    });
+    if (qpRecent) qpRecent.hidden = recentColors.length === 0;
+    updateSwatchActive(activeColor);
+  }
+
+  function setActiveOpacity(frac) {
+    activeOpacity = clamp(frac, 0, 1);
+    if (opacityInput) opacityInput.value = String(Math.round(activeOpacity * 100));
+    if (opacityLabel) opacityLabel.textContent = Math.round(activeOpacity * 100) + "%";
+    var sel = selectedId && layerMap.get(selectedId);
+    if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line")) {
+      sel.node.opacity(activeOpacity);
+      layer.batchDraw();
+    }
+  }
+
+  function syncOpacityFromSelection() {
+    var entry = selectedId && layerMap.get(selectedId);
+    if (!entry) return;
+    var o = entry.node.opacity();
+    if (typeof o !== "number") o = 1;
+    setActiveOpacity(clamp(o, 0, 1));
+  }
+
   function syncColorFromSelection() {
     var entry = selectedId && layerMap.get(selectedId);
     if (!entry) return;
@@ -1146,6 +1211,65 @@
     if (entry.type === "text") color = entryText(entry).fill();
     else if (entry.type === "shape") color = entry.node.fill();
     if (color) setActiveColor(color);
+  }
+
+  function rgbToHex(r, g, b) {
+    var to2 = function (n) {
+      n = clamp(Math.round(n), 0, 255);
+      return ("0" + n.toString(16)).slice(-2);
+    };
+    return "#" + to2(r) + to2(g) + to2(b);
+  }
+
+  function samplePixelAt(x, y) {
+    var pr = 1;
+    try { pr = stage.pixelRatio() || 1; } catch (e) {}
+    var canvas = layerNativeCanvas();
+    if (!canvas) return null;
+    var ctx = canvas.getContext("2d");
+    var px = clamp(Math.round(x * pr), 0, canvas.width - 1);
+    var py = clamp(Math.round(y * pr), 0, canvas.height - 1);
+    var d = ctx.getImageData(px, py, 1, 1).data;
+    if (d[3] < 255) {
+      var a = d[3] / 255;
+      return rgbToHex(
+        d[0] * a + 255 * (1 - a),
+        d[1] * a + 255 * (1 - a),
+        d[2] * a + 255 * (1 - a)
+      );
+    }
+    return rgbToHex(d[0], d[1], d[2]);
+  }
+
+  function applyPickedColor(color) {
+    if (!color) return;
+    setActiveColor(color);
+    addRecentColor(color);
+  }
+
+  function handleEyedropperClick() {
+    var pos = stagePointer();
+    var x = Math.round(pos.x);
+    var y = Math.round(pos.y);
+    if (x < 0 || y < 0 || x >= canvasW || y >= canvasH) return;
+    layer.batchDraw();
+    applyPickedColor(samplePixelAt(x, y));
+  }
+
+  function activateEyedropper() {
+    setTool("eyedropper");
+    if (window.EyeDropper) {
+      try {
+        var ed = new window.EyeDropper();
+        ed.open().then(function (result) {
+          if (result && result.sRGBHex) applyPickedColor(result.sRGBHex.toLowerCase());
+        }).catch(function () {
+          // native lens cancelled or rejected: stay in canvas-sampling mode
+        });
+      } catch (e) {
+        // fall through: fallback canvas sampling stays active
+      }
+    }
   }
 
   function hexToRgb(hex) {
@@ -1364,6 +1488,10 @@
       handleBucketClick();
       return;
     }
+    if (tool === "eyedropper") {
+      handleEyedropperClick();
+      return;
+    }
     if (tool !== "select") return;
     var shape = stage.getIntersection(stagePointer());
     if (shape && shape !== transformer) {
@@ -1553,6 +1681,89 @@
       if ("strokeWidth" in changes) node.strokeWidth(changes.strokeWidth);
     }
     layer.batchDraw();
+  }
+
+  // ---------- image effects & blend toolbar ----------
+
+  function selectedImageEntry() {
+    if (!selectedId) return null;
+    var e = layerMap.get(selectedId);
+    if (!e || e.type !== "image") return null;
+    return e;
+  }
+
+  function hideEffectsToolbar() {
+    if (effectsToolbar) effectsToolbar.hidden = true;
+  }
+
+  function showEffectsToolbar(entry) {
+    if (!effectsToolbar) return;
+    if (!entry || entry.type !== "image") {
+      hideEffectsToolbar();
+      return;
+    }
+    var node = entry.node;
+    efBrightness.value = Math.round((node.brightness() || 0) * 100);
+    efBrightnessLabel.textContent = efBrightness.value;
+    efContrast.value = Math.round(node.contrast() || 0);
+    efContrastLabel.textContent = efContrast.value;
+    efBlur.value = Math.round(node.blurRadius() || 0);
+    efBlurLabel.textContent = efBlur.value;
+    efGrayscale.checked = hasFilter(node, Konva.Filters.Grayscale);
+    efBlend.value = node.globalCompositeOperation() || "source-over";
+    effectsToolbar.hidden = false;
+  }
+
+  function hasFilter(node, filter) {
+    var flt = node.filters() || [];
+    return flt.indexOf(filter) !== -1;
+  }
+
+  function imageFiltersFromControls() {
+    var flt = [];
+    var b = parseInt(efBrightness.value, 10) / 100;
+    var c = parseInt(efContrast.value, 10);
+    var blur = parseInt(efBlur.value, 10);
+    if (b !== 0) flt.push(Konva.Filters.Brighten);
+    if (c !== 0) flt.push(Konva.Filters.Contrast);
+    if (blur > 0) flt.push(Konva.Filters.Blur);
+    if (efGrayscale.checked) flt.push(Konva.Filters.Grayscale);
+    return flt;
+  }
+
+  function applyImageEffects() {
+    var entry = selectedImageEntry();
+    if (!entry) return;
+    var node = entry.node;
+    var filters = imageFiltersFromControls();
+    var brightness = clamp(parseInt(efBrightness.value, 10) || 0, -100, 100) / 100;
+    var contrast = clamp(parseInt(efContrast.value, 10) || 0, -100, 100);
+    var blur = clamp(parseInt(efBlur.value, 10) || 0, 0, 30);
+    node.filters(filters);
+    node.brightness(brightness);
+    node.contrast(contrast);
+    node.blurRadius(blur);
+    if (efBlend.value) node.globalCompositeOperation(efBlend.value);
+    if (filters.length) {
+      node.cache();
+    } else {
+      node.clearCache();
+    }
+    layer.batchDraw();
+  }
+
+  function applyImageEffectAttrs(node, a) {
+    var flt = [];
+    if (a.brightness !== undefined && a.brightness !== 0) flt.push(Konva.Filters.Brighten);
+    if (a.contrast) flt.push(Konva.Filters.Contrast);
+    if (a.blurRadius) flt.push(Konva.Filters.Blur);
+    if (a.grayscale) flt.push(Konva.Filters.Grayscale);
+    node.filters(flt);
+    if (a.brightness !== undefined) node.brightness(a.brightness);
+    if (a.contrast !== undefined) node.contrast(a.contrast);
+    if (a.blurRadius !== undefined) node.blurRadius(a.blurRadius);
+    if (a.globalCompositeOperation) node.globalCompositeOperation(a.globalCompositeOperation);
+    if (flt.length) node.cache();
   }
 
   // ---------- video toolbar ----------
@@ -1801,6 +2012,11 @@
         a.naturalW = entry.naturalW || null;
         a.naturalH = entry.naturalH || null;
         a.bucket = !!entry.bucket;
+        a.brightness = node.brightness() === undefined ? 0 : node.brightness();
+        a.contrast = node.contrast() === undefined ? 0 : node.contrast();
+        a.blurRadius = node.blurRadius() === undefined ? 0 : node.blurRadius();
+        a.grayscale = hasFilter(node, Konva.Filters.Grayscale);
+        a.globalCompositeOperation = node.globalCompositeOperation() || "source-over";
       } else if (entry.type === "gif") {
         Object.assign(a, baseAttrs(node, base));
         var rt = gifs.get(entry.id);
@@ -2123,6 +2339,7 @@
       });
       loadImage(a.src).then(function (img) {
         node.image(img);
+        applyImageEffectAttrs(node, a);
         layer.batchDraw();
       });
     } else if (a.type === "gif") {
@@ -2229,11 +2446,11 @@
     node.id(id);
     node.visible(a.visible !== false);
     node.draggable(!a.locked);
+    node.opacity(a.opacity === undefined ? 1 : a.opacity);
     if (a.type === "shape") {
       node.rotation(a.rotation || 0);
       node.scaleX(a.scaleX || 1);
       node.scaleY(a.scaleY || 1);
-      node.opacity(a.opacity === undefined ? 1 : a.opacity);
     }
     layer.add(node);
     wireHistoryEvents(node);
@@ -2433,6 +2650,39 @@
       });
     }
 
+    if (effectsToolbar) {
+      efBrightness.addEventListener("input", function () {
+        efBrightnessLabel.textContent = efBrightness.value;
+        applyImageEffects();
+      });
+      efBrightness.addEventListener("change", function () { pushHistory(); });
+
+      efContrast.addEventListener("input", function () {
+        efContrastLabel.textContent = efContrast.value;
+        applyImageEffects();
+      });
+      efContrast.addEventListener("change", function () { pushHistory(); });
+
+      efBlur.addEventListener("input", function () {
+        efBlurLabel.textContent = efBlur.value;
+        applyImageEffects();
+      });
+      efBlur.addEventListener("change", function () { pushHistory(); });
+
+      efGrayscale.addEventListener("change", function () {
+        applyImageEffects();
+        pushHistory();
+      });
+
+      efBlend.addEventListener("change", function () {
+        var entry = selectedImageEntry();
+        if (!entry) return;
+        entry.node.globalCompositeOperation(efBlend.value || "source-over");
+        layer.batchDraw();
+        pushHistory();
+      });
+    }
+
     if (videoToolbar) {
       vtPlay.addEventListener("click", function () {
         var entry = selectedVideoEntry();
@@ -2571,9 +2821,14 @@
     });
   }
 
+  if (toolEyedropper) {
+    toolEyedropper.addEventListener("click", activateEyedropper);
+  }
+
   if (primaryColorPicker) {
     primaryColorPicker.addEventListener("input", function () {
       setActiveColor(primaryColorPicker.value);
+      addRecentColor(primaryColorPicker.value);
     });
     primaryColorPicker.addEventListener("change", function () {
       var sel = selectedId && layerMap.get(selectedId);
@@ -2581,8 +2836,9 @@
     });
   }
 
-  if (qpSwatches) {
-    qpSwatches.addEventListener("click", function (e) {
+  function bindSwatchClicks(container) {
+    if (!container) return;
+    container.addEventListener("click", function (e) {
       var sw = e.target.closest(".swatch");
       if (!sw) return;
       setActiveColor(sw.dataset.color);
@@ -2590,11 +2846,23 @@
       if (sel && (sel.type === "text" || sel.type === "shape")) pushHistory();
     });
   }
+  bindSwatchClicks(qpSwatches);
+  bindSwatchClicks(qpRecentSwatches);
 
   if (brushSizeInput) {
     brushSizeInput.addEventListener("input", function () {
       activeBrushSize = parseInt(brushSizeInput.value, 10) || 5;
       if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
+    });
+  }
+
+  if (opacityInput) {
+    opacityInput.addEventListener("input", function () {
+      setActiveOpacity(parseInt(opacityInput.value, 10) / 100);
+    });
+    opacityInput.addEventListener("change", function () {
+      var sel = selectedId && layerMap.get(selectedId);
+      if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line")) pushHistory();
     });
   }
 
@@ -2676,6 +2944,8 @@
   applyCanvasSize(canvasW, canvasH);  setRatioButtons();
   if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
   setActiveColor(activeColor);
+  setActiveOpacity(activeOpacity);
+  renderRecentColors();
   if (projectId) loadProject();
   seedHistory();
 })();
