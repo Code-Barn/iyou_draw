@@ -143,6 +143,11 @@
   var ttShadowColor = document.getElementById("tt-shadow-color");
   var ttShadowControls = document.getElementById("tt-shadow-controls");
   var exportBadge = document.getElementById("export-badge");
+  var btnNip94 = document.getElementById("btn-nip94");
+  var nip94Modal = document.getElementById("nip94-modal");
+  var nip94Json = document.getElementById("nip94-json");
+  var nip94Copy = document.getElementById("nip94-copy");
+  var nip94Close = document.getElementById("nip94-close");
   var videoToolbar = document.getElementById("video-toolbar");
   var vtPlay = document.getElementById("vt-play");
   var vtMute = document.getElementById("vt-mute");
@@ -185,6 +190,7 @@
   var drawingLine = null;
   var gifs = new Map();
   var videos = new Map();
+  var blossomPending = [];
   var rafId = null;
   var historyStates = [];
   var historyIndex = -1;
@@ -741,10 +747,35 @@
   function loadImage(src) {
     return new Promise(function (resolve, reject) {
       var img = new Image();
+      if (/^https?:/i.test(src)) img.crossOrigin = "anonymous";
       img.onload = function () { resolve(img); };
       img.onerror = reject;
       img.src = src;
     });
+  }
+
+  function attachBlossom(entry, file, buffer) {
+    if (!entry || !window.BlossomUploader || !crypto || !crypto.subtle) return;
+    var mime = file && file.type ? file.type : entry.mime;
+    var pending = BlossomUploader.upload(buffer, mime, file && file.name)
+      .then(function (meta) {
+        entry.blossom = meta;
+        if (!entry.mime) entry.mime = meta.mime;
+        return meta;
+      })
+      .catch(function () {
+        entry.blossom = null;
+      });
+    blossomPending.push(pending);
+  }
+
+  function pendingBlossomReady(timeoutMs) {
+    if (!blossomPending.length) return Promise.resolve();
+    var settle = Promise.allSettled(blossomPending.slice());
+    var deadline = new Promise(function (resolve) {
+      setTimeout(resolve, timeoutMs || 8000);
+    });
+    return Promise.race([settle, deadline]);
   }
 
   function fitToCanvas(imgW, imgH) {
@@ -758,7 +789,7 @@
       reader.onload = function () {
         var dataUrl = reader.result;
         file.arrayBuffer().then(function (buffer) {
-          addGifNode(dataUrl, buffer, atPointer);
+          addGifNode(dataUrl, buffer, atPointer, file);
         });
       };
       reader.readAsDataURL(file);
@@ -766,14 +797,16 @@
     }
 
     var objectUrl = URL.createObjectURL(file);
-    loadImage(objectUrl).then(function (img) {
-      addImageNode(img, objectUrl, atPointer);
+    file.arrayBuffer().then(function (buffer) {
+      loadImage(objectUrl).then(function (img) {
+        addImageNode(img, objectUrl, atPointer, null, file, buffer);
+      });
     }).catch(function () {
       URL.revokeObjectURL(objectUrl);
     });
   }
 
-  function addImageNode(img, src, atPointer, name) {
+  function addImageNode(img, src, atPointer, name, file, buffer) {
     var scale = fitToCanvas(img.width, img.height);
     var pos = atPointer || {
       x: (canvasW - img.width * scale) / 2,
@@ -788,24 +821,29 @@
       draggable: true,
     });
     layer.add(imageNode);
-    addEntry("image", name || "Image", imageNode);
+    var entry = addEntry("image", name || "Image", imageNode);
+    entry.mime = file && file.type ? file.type : "image/png";
+    entry.naturalW = img.naturalWidth || img.width;
+    entry.naturalH = img.naturalHeight || img.height;
+    if (file && buffer) attachBlossom(entry, file, buffer);
     selectNode(imageNode.id());
     URL.revokeObjectURL(src);
     layer.batchDraw();
   }
 
-  function addVideoBaseLayer(fileOrUrl) {
+  function addVideoBaseLayer(fileOrUrl, file, buffer) {
     if (typeof fileOrUrl !== "string") {
-      var file = fileOrUrl;
-      var reader = new FileReader();
-      reader.onload = function () {
-        addVideoBaseLayer(reader.result);
-      };
-      reader.onerror = function () {
+      var srcFile = fileOrUrl;
+      srcFile.arrayBuffer().then(function (buf) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          addVideoBaseLayer(reader.result, srcFile, buf);
+        };
+        reader.readAsDataURL(srcFile);
+      }).catch(function () {
         showExportBadge("Failed to read video file", true);
         setTimeout(hideExportBadge, 4000);
-      };
-      reader.readAsDataURL(file);
+      });
       return;
     }
 
@@ -832,6 +870,8 @@
       if (rafId === null) rafId = requestAnimationFrame(tick);
     });
     video.addEventListener("loadeddata", function () {
+      entryRef.naturalW = video.videoWidth;
+      entryRef.naturalH = video.videoHeight;
       video.play().catch(function () {});
       layer.batchDraw();
     });
@@ -840,11 +880,15 @@
       setTimeout(hideExportBadge, 4000);
     });
 
+    var entryRef = null;
     var entry = addEntry("video", "Video Base", videoNode, {
       video: video,
       src: fileOrUrl,
       muted: true,
     });
+    entryRef = entry;
+    entry.mime = file && file.type ? file.type : "video/mp4";
+    if (file && buffer) attachBlossom(entry, file, buffer);
     videoNode.moveToBottom();
     transformer.moveToTop();
     videos.set(entry.id, entry);
@@ -880,7 +924,7 @@
     }
   }
 
-  function addGifNode(dataUrl, buffer, atPointer) {
+  function addGifNode(dataUrl, buffer, atPointer, file) {
     var parsed = parseGif(buffer);
     var source = parsed || null;
     var img = new Image();
@@ -916,6 +960,10 @@
       });
       layer.add(imageNode);
       var entry = addEntry("gif", "GIF", imageNode);
+      entry.mime = file && file.type ? file.type : "image/gif";
+      entry.naturalW = w;
+      entry.naturalH = h;
+      if (file && buffer) attachBlossom(entry, file, buffer);
 
       var runtime = {
         frames: source ? source.frames : [
@@ -951,6 +999,10 @@
         });
         layer.add(imageNode);
         var entry = addEntry("gif", "GIF", imageNode);
+        entry.mime = file && file.type ? file.type : "image/gif";
+        entry.naturalW = source.width;
+        entry.naturalH = source.height;
+        if (file && buffer) attachBlossom(entry, file, buffer);
         var runtime = {
           frames: source.frames,
           index: 0,
@@ -1264,6 +1316,70 @@
     videoToolbar.hidden = false;
   }
 
+  // ---------- NIP-94 (Nostr media) export ----------
+
+  function mediaEntryForNip94() {
+    var selected = selectedId && layerMap.get(selectedId);
+    if (selected && (selected.type === "image" || selected.type === "gif" || selected.type === "video")) {
+      return selected;
+    }
+    for (var i = 0; i < layers.length; i++) {
+      var t = layers[i].type;
+      if (t === "image" || t === "gif" || t === "video") return layers[i];
+    }
+    return null;
+  }
+
+  function openNip94Modal() {
+    if (!nip94Modal || !window.BlossomUploader) return;
+    var entry = mediaEntryForNip94();
+    if (!entry) {
+      showExportBadge("Select an image, GIF, or video layer first", true);
+      setTimeout(hideExportBadge, 4000);
+      return;
+    }
+    if (!entry.blossom || !entry.blossom.sha256) {
+      showExportBadge("Media isn't Blossom-backed yet — re-upload or wait for the upload to finish", true);
+      setTimeout(hideExportBadge, 4000);
+      return;
+    }
+    var width = entry.naturalW;
+    var height = entry.naturalH;
+    if (!width || !height) {
+      var rect = entry.node.getClientRect();
+      width = width || Math.round(rect.width);
+      height = height || Math.round(rect.height);
+    }
+    var event = BlossomUploader.buildNip94({
+      url: entry.blossom.url,
+      sha256: entry.blossom.sha256,
+      mime: entry.mime || entry.blossom.mime || "application/octet-stream",
+      width: width,
+      height: height,
+      alt: entry.name || "iyou_draw media",
+      size: entry.blossom.size,
+    });
+    nip94Json.value = JSON.stringify(event, null, 2);
+    nip94Modal.hidden = false;
+  }
+
+  function closeNip94Modal() {
+    if (nip94Modal) nip94Modal.hidden = true;
+  }
+
+  function copyNip94Json() {
+    if (!nip94Json.value) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(nip94Json.value).then(function () {
+        showExportBadge("✓ Copied event JSON");
+        setTimeout(hideExportBadge, 2000);
+      }).catch(function () {});
+    } else {
+      nip94Json.select();
+      document.execCommand("copy");
+    }
+  }
+
   function applyTextStyle(changes) {
     var entry = selectedTextEntry();
     if (!entry) return;
@@ -1415,17 +1531,36 @@
       } else if (entry.type === "image") {
         Object.assign(a, baseAttrs(node, base));
         var img = node.image();
-        a.src = img && img.src ? img.src : null;
+        a.src = entry.blossom && entry.blossom.url ? entry.blossom.url : (img && img.src ? img.src : null);
+        a.mime = entry.mime || null;
+        a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
+        a.naturalW = entry.naturalW || null;
+        a.naturalH = entry.naturalH || null;
       } else if (entry.type === "gif") {
         Object.assign(a, baseAttrs(node, base));
         var rt = gifs.get(entry.id);
-        a.frames = rt && rt.frames ? rt.frames.map(function (f) { return f.dataUrl || ""; }) : [];
-        a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
+        a.mime = entry.mime || "image/gif";
+        a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
+        a.naturalW = entry.naturalW || null;
+        a.naturalH = entry.naturalH || null;
+        if (entry.blossom && entry.blossom.url) {
+          a.src = entry.blossom.url;
+          a.frames = [];
+          a.delays = [];
+        } else {
+          a.src = null;
+          a.frames = rt && rt.frames ? rt.frames.map(function (f) { return f.dataUrl || ""; }) : [];
+          a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
+        }
         a.gifW = rt && rt.canvas ? rt.canvas.width : a.width;
         a.gifH = rt && rt.canvas ? rt.canvas.height : a.height;
       } else if (entry.type === "video") {
         Object.assign(a, baseAttrs(node, base));
-        a.src = entry.src || "";
+        a.src = entry.blossom && entry.blossom.url ? entry.blossom.url : entry.src;
+        a.mime = entry.mime || null;
+        a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
+        a.naturalW = entry.naturalW || null;
+        a.naturalH = entry.naturalH || null;
         a.muted = !!(entry.video && entry.video.muted);
         a.volume = entry.video ? entry.video.volume : 1;
       }
@@ -1446,38 +1581,40 @@
 
   function saveProject() {
     projectTitle = titleInput.value.trim() || "Untitled Collage";
-    var manifest = buildManifest();
-    var payload = {
-      id: projectId,
-      title: projectTitle,
-      width: canvasW,
-      height: canvasH,
-      aspect_ratio: aspectRatio,
-      manifest_data: manifest,
-    };
+    pendingBlossomReady(8000).then(function () {
+      var manifest = buildManifest();
+      var payload = {
+        id: projectId,
+        title: projectTitle,
+        width: canvasW,
+        height: canvasH,
+        aspect_ratio: aspectRatio,
+        manifest_data: manifest,
+      };
 
-    saveStatus.textContent = "saving…";
-    fetch("/canvas/api/projects/save/", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": csrfToken(),
-      },
-      body: JSON.stringify(payload),
-    })
-      .then(function (r) {
-        if (!r.ok) throw new Error("save failed");
-        return r.json();
+      saveStatus.textContent = "saving…";
+      fetch("/canvas/api/projects/save/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfToken(),
+        },
+        body: JSON.stringify(payload),
       })
-      .then(function (data) {
-        projectId = data.id;
-        saveStatus.textContent = "✓ saved";
-        setTimeout(function () { saveStatus.textContent = ""; }, 2000);
-      })
-      .catch(function () {
-        saveStatus.textContent = "✕ error";
-        setTimeout(function () { saveStatus.textContent = ""; }, 2000);
-      });
+        .then(function (r) {
+          if (!r.ok) throw new Error("save failed");
+          return r.json();
+        })
+        .then(function (data) {
+          projectId = data.id;
+          saveStatus.textContent = "✓ saved";
+          setTimeout(function () { saveStatus.textContent = ""; }, 2000);
+        })
+        .catch(function () {
+          saveStatus.textContent = "✕ error";
+          setTimeout(function () { saveStatus.textContent = ""; }, 2000);
+        });
+    });
   }
 
   function downloadBlob(blob, filename) {
@@ -1734,25 +1871,47 @@
         node: node,
         parsed: false,
       };
-      Promise.all((a.frames || []).map(loadImage)).then(function (imgs) {
-        imgs.forEach(function (img, i) {
-          var fc = document.createElement("canvas");
-          fc.width = img.width;
-          fc.height = img.height;
-          var fctx = fc.getContext("2d");
-          fctx.drawImage(img, 0, 0);
-          runtime.frames.push({
-            imgData: fctx.getImageData(0, 0, fc.width, fc.height),
-            delay: (a.delays && a.delays[i]) || 100,
-            dataUrl: (a.frames && a.frames[i]) || "",
+      var loadFrameImages = function (framesList, delaysList) {
+        Promise.all((framesList || []).map(loadImage)).then(function (imgs) {
+          imgs.forEach(function (img, i) {
+            var fc = document.createElement("canvas");
+            fc.width = img.width;
+            fc.height = img.height;
+            var fctx = fc.getContext("2d");
+            fctx.drawImage(img, 0, 0);
+            runtime.frames.push({
+              imgData: fctx.getImageData(0, 0, fc.width, fc.height),
+              delay: (delaysList && delaysList[i]) || 100,
+              dataUrl: (framesList && framesList[i]) || "",
+            });
           });
+          runtime.parsed = true;
+          if (runtime.frames.length) {
+            ctx.putImageData(runtime.frames[0].imgData, 0, 0);
+          }
+          layer.batchDraw();
         });
-        runtime.parsed = true;
-        if (runtime.frames.length) {
+      };
+      var hasEmbeddedFrames = a.frames && a.frames.length;
+      if (a.src && !hasEmbeddedFrames) {
+        fetch(a.src).then(function (r) {
+          if (!r.ok) throw new Error("gif fetch " + r.status);
+          return r.arrayBuffer();
+        }).then(function (buffer) {
+          var parsed = parseGif(buffer);
+          if (!parsed || !parsed.frames.length) throw new Error("gif parse");
+          parsed.frames.forEach(function (f) {
+            runtime.frames.push({ imgData: f.imgData, delay: f.delay, dataUrl: f.dataUrl });
+          });
+          runtime.parsed = true;
           ctx.putImageData(runtime.frames[0].imgData, 0, 0);
-        }
-        layer.batchDraw();
-      });
+          layer.batchDraw();
+        }).catch(function () {
+          if (hasEmbeddedFrames) loadFrameImages(a.frames, a.delays);
+        });
+      } else {
+        loadFrameImages(a.frames, a.delays);
+      }
       gifs.set(id, runtime);
       if (rafId === null) rafId = requestAnimationFrame(tick);
     } else if (a.type === "video") {
@@ -1784,6 +1943,11 @@
         if (e && selectedId === id) showVideoToolbar(e);
       });
       vEl.addEventListener("loadeddata", function () {
+        var e = layerMap.get(id);
+        if (e) {
+          e.naturalW = vEl.videoWidth;
+          e.naturalH = vEl.videoHeight;
+        }
         vEl.play().catch(function () {});
         layer.batchDraw();
       });
@@ -1813,6 +1977,19 @@
       extra.video = node.image();
       extra.src = a.src;
       extra.muted = a.muted !== false;
+      extra.mime = a.mime || null;
+      extra.naturalW = a.naturalW || null;
+      extra.naturalH = a.naturalH || null;
+      if (a.sha256) {
+        extra.blossom = { url: a.src, sha256: a.sha256, mime: a.mime };
+      }
+    } else if (a.type === "image" || a.type === "gif") {
+      extra.mime = a.mime || null;
+      extra.naturalW = a.naturalW || null;
+      extra.naturalH = a.naturalH || null;
+      if (a.sha256) {
+        extra.blossom = { url: a.src, sha256: a.sha256, mime: a.mime };
+      }
     }
     layerMap.set(id, Object.assign({
       id: id,
@@ -2025,6 +2202,15 @@
   document.getElementById("btn-export-png").addEventListener("click", exportPng);
   document.getElementById("btn-export-webm").addEventListener("click", exportAnimatedLoop);
 
+  if (btnNip94) btnNip94.addEventListener("click", openNip94Modal);
+  if (nip94Close) nip94Close.addEventListener("click", closeNip94Modal);
+  if (nip94Copy) nip94Copy.addEventListener("click", copyNip94Json);
+  if (nip94Modal) {
+    nip94Modal.addEventListener("click", function (e) {
+      if (e.target === nip94Modal) closeNip94Modal();
+    });
+  }
+
   document.getElementById("tool-text").addEventListener("click", function () {
     setTool("select");
     addTextTool();
@@ -2073,27 +2259,29 @@
       delete videoFileInput.dataset.replaceId;
       videoFileInput.value = "";
       if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        var dataUrl = reader.result;
-        var target = replaceId && layerMap.get(replaceId);
-        if (target && target.type === "video" && target.video) {
-          target.video.pause();
-          target.video.src = dataUrl;
-          target.src = dataUrl;
-          target.video.load();
-          target.video.play().catch(function () {});
-          layer.batchDraw();
-          pushHistory();
-        } else {
-          addVideoBaseLayer(dataUrl);
-        }
-      };
-      reader.onerror = function () {
-        showExportBadge("Failed to read video file", true);
-        setTimeout(hideExportBadge, 4000);
-      };
-      reader.readAsDataURL(file);
+      var target = replaceId && layerMap.get(replaceId);
+      if (target && target.type === "video" && target.video) {
+        file.arrayBuffer().then(function (buffer) {
+          var reader = new FileReader();
+          reader.onload = function () {
+            target.video.pause();
+            target.video.src = reader.result;
+            target.src = reader.result;
+            target.video.load();
+            target.video.play().catch(function () {});
+            target.mime = file.type || "video/mp4";
+            attachBlossom(target, file, buffer);
+            layer.batchDraw();
+            pushHistory();
+          };
+          reader.readAsDataURL(file);
+        }).catch(function () {
+          showExportBadge("Failed to read video file", true);
+          setTimeout(hideExportBadge, 4000);
+        });
+      } else {
+        addVideoBaseLayer(file);
+      }
     });
   }
 

@@ -57,6 +57,7 @@
         <button id="btn-export-json" class="btn" title="Download JSON manifest">Export JSON</button>
         <button id="btn-export-png" class="btn" title="Download PNG">Export PNG</button>
         <button id="btn-export-webm" class="btn" title="Record a 4-second animated WebM loop">Export Animated (WebM)</button>
+        <button id="btn-nip94" class="btn" title="Share selected media as a Nostr kind:1063 event">Share as Nostr Media</button>
       </div>
     </header>
 
@@ -98,6 +99,18 @@
       <button type="button" class="btn" id="vt-play" title="Play / Pause">Pause</button>
       <button type="button" class="btn" id="vt-mute" title="Toggle sound">Mute</button>
       <button type="button" class="btn" id="vt-replace" title="Replace the video source">Replace Video</button>
+    </div>
+
+    <div id="nip94-modal" class="nip94-modal" hidden>
+      <div class="nip94-card">
+        <h3>Nostr Media Event (NIP-94 · kind:1063)</h3>
+        <p class="nip94-note">Unsigned payload — sign it with your Nostr client or key before publishing.</p>
+        <textarea id="nip94-json" class="nip94-json" readonly spellcheck="false"></textarea>
+        <div class="nip94-actions">
+          <button id="nip94-copy" class="btn btn-primary" title="Copy event JSON">Copy JSON</button>
+          <button id="nip94-close" class="btn" title="Close">Close</button>
+        </div>
+      </div>
     </div>
 
     <div class="studio-body">
@@ -186,6 +199,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/konva@9.3.18/konva.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/omggif@1.0.10/omggif.js"></script>
+  <script src="{% static 'js/blossom_uploader.js' %}"></script>
   <script src="{% static 'js/canvas_engine.js' %}"></script>
 </body>
 </html>

@@ -382,6 +382,65 @@ html, body {
   padding: 4px 10px;
 }
 
+/* ---------- NIP-94 modal ---------- */
+
+.nip94-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.nip94-modal[hidden] {
+  display: none;
+}
+
+.nip94-card {
+  width: min(680px, calc(100vw - 48px));
+  max-height: 80vh;
+  overflow: auto;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px 20px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+.nip94-card h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.nip94-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.nip94-json {
+  width: 100%;
+  min-height: 220px;
+  box-sizing: border-box;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  resize: vertical;
+}
+
+.nip94-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
 /* ---------- Workspace ---------- */
 .workspace {
   flex: 1 1 auto;
