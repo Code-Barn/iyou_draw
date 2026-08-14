@@ -1,0 +1,42 @@
+# Git
+.git/
+.github/
+
+# Ignore local virtual environments
+.venv/
+venv/
+env/
+
+# Ignore Python cache and bytecode
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+
+# Ignore local database and dynamic files
+*.sqlite3
+db.sqlite3
+staticfiles/
+media/
+
+# Ignore test/tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Ignore local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Ignore OS metadata and editor files
+.DS_Store
+.DS_Store?
+._*
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
