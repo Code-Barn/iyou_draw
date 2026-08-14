@@ -22,13 +22,13 @@ RUN groupadd -g 10001 appgroup && \
 
 WORKDIR /app
 
-# Copy app source and environment
-COPY . /app
-COPY --from=builder /app/.venv /app/.venv
+# Copy app source and environment with correct ownership
+COPY --chown=appuser:appgroup . /app
+COPY --from=builder --chown=appuser:appgroup /app/.venv /app/.venv
 
 # Set permissions for non-root runtime
-RUN chown -R appuser:appgroup /app && \
-    chmod +x /app/docker-entrypoint.sh
+RUN chmod +x /app/docker-entrypoint.sh && \
+    chown appuser:appgroup /app
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
