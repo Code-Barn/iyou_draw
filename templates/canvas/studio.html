@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="{% static 'css/studio.css' %}">
+  <script src="https://cdn.tailwindcss.com"></script>
+  {% include "includes/_tailwind_safe_init.html" %}
   <form hidden>{% csrf_token %}</form>
 </head>
 <body data-project-id="{{ project.pk|default_if_none:'' }}"
@@ -17,10 +19,12 @@
       data-project-ratio="{{ project.aspect_ratio|default:'9:16' }}">
   {{ project.manifest_data|json_script:"project-manifest" }}
 
-  <div class="studio">
+  {% include "includes/_ecosystem_bar.html" %}
+  {% include "includes/_standard_header.html" %}
+
+  <div class="studio pt-0">
     <header class="topbar">
       <div class="topbar-group">
-        <span class="brand">iyou_draw</span>
         <input id="project-title" class="title-input" value="{{ project.title|default:'Untitled Collage' }}" maxlength="200">
       </div>
 

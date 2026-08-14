@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>iyou_draw — Studio</title>
   {% load static %}
-  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="{% static 'css/studio.css' %}">
   {% include "includes/_tailwind_safe_init.html" %}
 </head>
 <body class="home">
   {% include "includes/_ecosystem_bar.html" %}
-  <!-- _standard_header.html deferred: requires OIDC url routes (oidc_logout, oidc_authentication_init) -->
-  <main class="pt-[108px]">
+  {% include "includes/_standard_header.html" %}
+  <main class="pt-20">
   <header class="home-header">
     <h1>iyou_draw</h1>
     <p>Multi-layer collage &amp; animated composition studio</p>
