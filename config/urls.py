@@ -1,11 +1,29 @@
 from django.urls import include, path
 from django.contrib import admin
-from django.views.generic import RedirectView
+
+from core.auth_pkce import (
+    PKCEOIDCAuthenticationRequestView,
+    PKCEOIDCAuthenticationCallbackView,
+    PKCEOIDCLogoutView,
+)
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("core.urls")),
     path("canvas/", include("canvas.urls")),
-    path("auth/login/", RedirectView.as_view(url="#"), name="oidc_authentication_init"),
-    path("auth/logout/", RedirectView.as_view(url="#"), name="oidc_logout"),
+    path(
+        "oidc/authenticate/",
+        PKCEOIDCAuthenticationRequestView.as_view(),
+        name="oidc_authentication_init",
+    ),
+    path(
+        "oidc/callback/",
+        PKCEOIDCAuthenticationCallbackView.as_view(),
+        name="oidc_authentication_callback",
+    ),
+    path(
+        "oidc/logout/",
+        PKCEOIDCLogoutView.as_view(),
+        name="oidc_logout",
+    ),
 ]

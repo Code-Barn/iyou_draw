@@ -11,6 +11,7 @@
   var PILL_PAD_X = 18;
   var PILL_PAD_Y = 10;
   var HISTORY_DEPTH = 30;
+  var AUTOSAVE_KEY = "iyou_draw_autosave_draft";
   var TEXT_ATTRS = [
     "text", "fontSize", "fontFamily", "fontStyle", "fontVariant", "fill",
     "align", "stroke", "strokeWidth", "lineHeight", "letterSpacing",
@@ -1132,6 +1133,7 @@
     addEntry("line", tool === "eraser" ? "Eraser" : "Brush", drawingLine);
     drawingLine = null;
     layer.batchDraw();
+    scheduleAutosave();
   }
 
   // ---------- color, opacity & eyedropper ----------
@@ -1547,6 +1549,7 @@
     if (historyStates.length > HISTORY_DEPTH) historyStates.shift();
     historyIndex = historyStates.length - 1;
     updateHistoryButtons();
+    scheduleAutosave();
   }
 
   function applyHistoryState(serialized) {
@@ -2101,6 +2104,47 @@
     });
   }
 
+  var autosaveTimer = null;
+
+  function scheduleAutosave(delay) {
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(writeAutosaveDraft, delay || 800);
+  }
+
+  function writeAutosaveDraft() {
+    if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+    try {
+      var draft = {
+        savedAt: Date.now(),
+        id: projectId,
+        title: titleInput.value.trim() || "Untitled Collage",
+        manifest: buildManifest()
+      };
+      window.localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(draft));
+    } catch (e) {}
+  }
+
+  function readAutosaveDraft() {
+    if (typeof window.localStorage === "undefined") return null;
+    var raw = null;
+    try { raw = window.localStorage.getItem(AUTOSAVE_KEY); } catch (e) { return null; }
+    if (!raw) return null;
+    try {
+      var data = JSON.parse(raw);
+      if (data && data.manifest && data.manifest.canvas) return data;
+    } catch (e) {}
+    return null;
+  }
+
+  function restoreAutosaveDraft() {
+    var draft = readAutosaveDraft();
+    if (!draft) return;
+    projectId = draft.id || null;
+    projectTitle = draft.title || "Untitled Collage";
+    titleInput.value = projectTitle;
+    restoreManifest(draft.manifest);
+  }
+
   function downloadBlob(blob, filename) {
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
@@ -2533,6 +2577,9 @@
   stage.on("click", onStageClick);
   stage.on("dblclick", onStageDblClick);
 
+  stage.on("dragend", scheduleAutosave);
+  stage.on("transformend", scheduleAutosave);
+
   workspace.addEventListener("wheel", function (e) {
     e.preventDefault();
     var hr = hostRect();
@@ -2947,5 +2994,7 @@
   setActiveOpacity(activeOpacity);
   renderRecentColors();
   if (projectId) loadProject();
+  else restoreAutosaveDraft();
   seedHistory();
+  window.addEventListener("beforeunload", writeAutosaveDraft);
 })();

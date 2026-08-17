@@ -27,6 +27,41 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_NAME = "draw_sessionid"
 CSRF_COOKIE_NAME = "draw_csrftoken"
 
+# --- Authentication ---
+AUTHENTICATION_BACKENDS = [
+    "core.auth.SovereignOIDCBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/"
+LOGIN_URL = "oidc_authentication_init"
+
+# --- OIDC Relying Party (Secretless PKCE) ---
+OIDC_RP_CLIENT_ID = env("OIDC_RP_CLIENT_ID", default="iyou-draw-satellite-client")
+OIDC_RP_CLIENT_SECRET = None  # Secretless PKCE
+OIDC_RP_SIGN_ALGO = "RS256"
+OIDC_OP_AUTHORIZATION_ENDPOINT = env(
+    "OIDC_OP_AUTHORIZATION_ENDPOINT", default="https://idp.iyou.me/openid/authorize/"
+)
+OIDC_OP_TOKEN_ENDPOINT = env(
+    "OIDC_OP_TOKEN_ENDPOINT", default="https://idp.iyou.me/openid/token/"
+)
+OIDC_OP_USER_ENDPOINT = env(
+    "OIDC_OP_USER_ENDPOINT", default="https://idp.iyou.me/openid/userinfo/"
+)
+OIDC_OP_JWKS_ENDPOINT = env(
+    "OIDC_OP_JWKS_ENDPOINT", default="https://idp.iyou.me/openid/jwks/"
+)
+OIDC_RP_SCOPES = "openid profile email"
+OIDC_USE_PKCE = True
+OIDC_PKCE_CODE_CHALLENGE_METHOD = "S256"
+OIDC_USE_NONCE = True
+OIDC_CREATE_USER = True
+ADMIN_DID = env(
+    "ADMIN_DID", default="did:key:z6MknA51zaT8CpPx3qvAoqHDiXpSZnp4EqpQnw8FKbnbR5YV"
+)
+
 DATABASES = {"default": env.db("DATABASE_URL")}
 
 INSTALLED_APPS = [

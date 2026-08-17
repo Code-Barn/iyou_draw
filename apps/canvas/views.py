@@ -37,14 +37,18 @@ def project_save(request):
     project_id = payload.get("id")
     if project_id:
         project = get_object_or_404(CanvasProject, pk=project_id)
+        if request.user.is_authenticated and project.user is None:
+            project.user = request.user
     else:
         project = CanvasProject()
+        project.user = request.user if request.user.is_authenticated else None
 
     project.title = title
     project.width = width
     project.height = height
     project.aspect_ratio = str(payload.get("aspect_ratio") or "")[:16]
     project.manifest_data = payload.get("manifest_data") or {}
+    project.thumbnail = str(payload.get("thumbnail") or "")[:2000000]
     project.save()
 
     return JsonResponse(
