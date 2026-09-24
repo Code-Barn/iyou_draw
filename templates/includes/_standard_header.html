@@ -28,14 +28,18 @@
     <!-- Left: Brand Lockup & Sibling Domain Badge / Geographic Scope Capsule -->
     <div class="flex items-center gap-3">
       <a href="/" class="flex items-center gap-2 text-2xl font-bold tracking-tight hover:opacity-90 transition-opacity" title="iyou_draw">
-        <img
-          src="{% static 'img/logo_square_sm.png' %}"
-          onerror="this.onerror=null;this.src='{% static 'img/logo_square.png' %}';"
-          alt="draw"
-          class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm border border-slate-200 dark:border-slate-800 shrink-0 group-hover:scale-105 transition-transform duration-150"
-        />
-        <span class="flex items-center"><span class="text-slate-400 dark:text-slate-500 font-medium">iyou</span><span class="text-fuchsia-600 dark:text-fuchsia-400 font-extrabold">_draw</span></span>
+        <img src="{% static 'img/logo_square_sm.png' %}"
+             onerror="this.onerror=null;this.src='{% static 'img/logo_square.png' %}';"
+             alt="iyou_draw logo"
+             class="h-8 w-8 aspect-square rounded-lg object-cover shadow-sm border border-slate-200 dark:border-slate-800 group-hover:scale-105 transition-transform duration-150" />
+        <span class="flex items-center">
+          <span class="text-slate-400 dark:text-slate-500 font-medium">iyou</span>
+          <span class="text-fuchsia-600 dark:text-fuchsia-400 font-extrabold">_draw</span>
+        </span>
       </a>
+      <span class="hidden sm:inline-block px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700/60">
+        CANVAS
+      </span>
 
       {% if user.is_authenticated or request.user.is_authenticated %}
         <!-- LOGGED IN: Interactive Geographic Scope Capsule -->
@@ -53,11 +57,6 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
           </svg>
         </button>
-      {% else %}
-        <!-- LOGGED OUT: Preserved Static Descriptor Badge (Exact existing markup & styling) -->
-        <span class="hidden sm:inline-block px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700/60 select-none">
-          CANVAS
-        </span>
       {% endif %}
     </div>
 

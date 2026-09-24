@@ -1,10 +1,12 @@
 import json
+import os
 from urllib.parse import parse_qs, urlparse
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from PIL import Image
 
 from canvas.models import CanvasProject
 
@@ -96,3 +98,50 @@ class FaviconAndPWATests(TestCase):
             self.assertContains(response, 'rel="manifest"')
             self.assertContains(response, 'href="/static/manifest.json"')
             self.assertContains(response, '<meta name="theme-color" content="#c026d3">')
+
+
+class HeaderAndFooterTests(TestCase):
+    def test_logo_stamp_assets_exist_and_have_correct_dimensions(self):
+        static_dir = os.path.join(settings.BASE_DIR, "static", "img")
+        sm_path = os.path.join(static_dir, "logo_square_sm.png")
+        master_path = os.path.join(static_dir, "logo_square.png")
+
+        self.assertTrue(os.path.exists(sm_path))
+        self.assertTrue(os.path.exists(master_path))
+
+        with Image.open(sm_path) as im_sm:
+            self.assertEqual(im_sm.size, (96, 96))
+            self.assertEqual(im_sm.format, "PNG")
+
+        with Image.open(master_path) as im_master:
+            self.assertEqual(im_master.size, (1080, 1080))
+            self.assertEqual(im_master.format, "PNG")
+
+    def test_header_brand_lockup_and_domain_badge(self):
+        for route_name in ["core:home", "canvas:studio"]:
+            response = self.client.get(reverse(route_name))
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, 'src="/static/img/logo_square_sm.png"')
+            self.assertContains(response, 'alt="iyou_draw logo"')
+            self.assertContains(response, '<span class="text-slate-400 dark:text-slate-500 font-medium">iyou</span>')
+            self.assertContains(response, '<span class="text-fuchsia-600 dark:text-fuchsia-400 font-extrabold">_draw</span>')
+            self.assertContains(response, 'CANVAS')
+
+    def test_home_renders_canonical_footer(self):
+        response = self.client.get(reverse("core:home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'src="/static/img/logo_square.png"')
+        self.assertContains(response, 'alt="iyou_draw Creative Canvas"')
+        self.assertContains(response, 'v1.0 Greenfield')
+        self.assertContains(response, 'wss://relay.iyou.me')
+        self.assertContains(response, '127.0.0.1:9001')
+        self.assertContains(response, 'AGPL-3.0')
+        self.assertContains(response, '<body class="home flex flex-col min-h-screen bg-slate-950 text-white font-sans">')
+        self.assertContains(response, '<main class="flex-1 pt-20">')
+
+    def test_studio_does_not_contain_footer(self):
+        response = self.client.get(reverse("canvas:studio"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'alt="iyou_draw Creative Canvas"')
+        self.assertNotContains(response, 'v1.0 Greenfield')
+

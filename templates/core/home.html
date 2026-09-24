@@ -13,10 +13,10 @@
   <link rel="stylesheet" href="{% static 'css/studio.css' %}">
   {% include "includes/_tailwind_safe_init.html" %}
 </head>
-<body class="home">
+<body class="home flex flex-col min-h-screen bg-slate-950 text-white font-sans">
   {% include "includes/_ecosystem_bar.html" %}
   {% include "includes/_standard_header.html" %}
-  <main class="pt-20">
+  <main class="flex-1 pt-20">
   <header class="home-header">
     <h1>iyou_draw</h1>
     <p>Multi-layer collage &amp; animated composition studio</p>
@@ -35,5 +35,6 @@
     {% endfor %}
   </div>
   </main>
+  {% include "includes/_footer.html" %}
 </body>
 </html>
