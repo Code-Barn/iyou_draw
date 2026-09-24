@@ -74,3 +74,19 @@ def project_detail(request, pk):
             "updated_at": project.updated_at.isoformat(),
         }
     )
+
+
+def stickers_catalog(request):
+    from pathlib import Path
+    from django.conf import settings
+
+    manifest_path = Path(settings.BASE_DIR) / "static" / "stickers" / "baba" / "manifest.json"
+    if not manifest_path.exists():
+        return JsonResponse({"version": "1.0", "categories": [], "stickers": []})
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return JsonResponse(data)
+    except Exception:
+        return JsonResponse({"error": "Failed to read stickers manifest"}, status=500)
+

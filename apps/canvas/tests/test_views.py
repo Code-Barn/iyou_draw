@@ -136,3 +136,32 @@ class ProjectDetailTests(TestCase):
             reverse("canvas:project_detail", args=[9999])
         )
         self.assertEqual(response.status_code, 404)
+
+
+class StickersCatalogTests(TestCase):
+    def test_catalog_returns_manifest(self):
+        response = self.client.get(reverse("canvas:stickers_catalog"))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data.get("version"), "1.0")
+        self.assertIn("Badges", data.get("categories", []))
+        self.assertIn("Sparkles", data.get("categories", []))
+        self.assertIn("Reactions", data.get("categories", []))
+        stickers = data.get("stickers", [])
+        self.assertGreaterEqual(len(stickers), 6)
+        ids = [s["id"] for s in stickers]
+        self.assertIn("hex_core", ids)
+        self.assertIn("caution_stripe", ids)
+        self.assertIn("signal_lost", ids)
+        self.assertIn("star_sparkle", ids)
+        self.assertIn("pixel_heart", ids)
+        self.assertIn("neon_bolt", ids)
+
+    def test_studio_contains_stickers_markup(self):
+        response = self.client.get(reverse("canvas:studio"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="tool-stickers"')
+        self.assertContains(response, 'id="baba-panel"')
+        self.assertContains(response, 'id="baba-catalog-grid"')
+        self.assertContains(response, 'id="baba-vault-grid"')
+

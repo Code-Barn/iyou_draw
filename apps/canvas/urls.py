@@ -9,4 +9,5 @@ urlpatterns = [
     path("studio/<int:pk>/", views.studio, name="studio_project"),
     path("api/projects/save/", views.project_save, name="project_save"),
     path("api/projects/<int:pk>/", views.project_detail, name="project_detail"),
+    path("api/stickers/baba/", views.stickers_catalog, name="stickers_catalog"),
 ]

@@ -147,6 +147,14 @@
   var opacityLabel = document.getElementById("opacity-label");
   var toolBucket = document.getElementById("tool-bucket");
   var toolEyedropper = document.getElementById("tool-eyedropper");
+  var toolStickers = document.getElementById("tool-stickers") || document.getElementById("btn-tool-stickers");
+  var babaPanel = document.getElementById("baba-panel");
+  var btnCloseBaba = document.getElementById("btn-close-baba");
+  var babaCatalogGrid = document.getElementById("baba-catalog-grid");
+  var babaVaultGrid = document.getElementById("baba-vault-grid");
+  var babaFileInput = document.getElementById("baba-file-input");
+  var babaCatalogTab = document.getElementById("baba-catalog-tab");
+  var babaVaultTab = document.getElementById("baba-vault-tab");
   var ttShadow = document.getElementById("tt-shadow");
   var ttShadowX = document.getElementById("tt-shadow-x");
   var ttShadowY = document.getElementById("tt-shadow-y");
@@ -503,7 +511,7 @@
     layerCount.textContent = layers.length;
     layersEmpty.style.display = layers.length ? "none" : "block";
 
-    var icons = { text: "T", shape: "▭", image: "🖼", gif: "🎞", line: "✏️", video: "🎬" };
+    var icons = { text: "T", shape: "▭", image: "🖼", gif: "🎞", line: "✏️", video: "🎬", sticker: "🌟" };
 
     layers.forEach(function (entry) {
       var li = document.createElement("li");
@@ -554,6 +562,7 @@
     deselect(true);
     selectedId = id;
     if (!videoRecording) {
+      transformer.keepRatio(entry.type === "sticker");
       transformer.attachTo(entry.node);
       transformer.moveToTop();
     }
@@ -569,6 +578,7 @@
 
   function deselect(skipRender) {
     if (selectedId) {
+      transformer.keepRatio(false);
       transformer.detach();
       selectedId = null;
       if (!skipRender) renderLayers();
@@ -777,6 +787,237 @@
       addImageNode(img, src, null, s.name);
     });
     return s;
+  }
+
+  // ---------- Baba Stickers & IndexedDB Vault ----------
+
+  var babaVault = {
+    db: null,
+    init: function () {
+      var self = this;
+      return new Promise(function (resolve) {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        var req = indexedDB.open("iyou_draw_stickers", 1);
+        req.onupgradeneeded = function (e) {
+          var db = e.target.result;
+          if (!db.objectStoreNames.contains("baba_custom_vault")) {
+            db.createObjectStore("baba_custom_vault", { keyPath: "id" });
+          }
+        };
+        req.onsuccess = function (e) {
+          self.db = e.target.result;
+          resolve(self.db);
+        };
+        req.onerror = function () {
+          resolve(null);
+        };
+      });
+    },
+    getAll: function () {
+      var self = this;
+      return new Promise(function (resolve) {
+        if (!self.db) {
+          self.init().then(function (db) {
+            if (!db) return resolve([]);
+            self.getAll().then(resolve);
+          });
+          return;
+        }
+        try {
+          var tx = self.db.transaction("baba_custom_vault", "readonly");
+          var store = tx.objectStore("baba_custom_vault");
+          var req = store.getAll();
+          req.onsuccess = function () {
+            resolve(req.result || []);
+          };
+          req.onerror = function () {
+            resolve([]);
+          };
+        } catch (e) {
+          resolve([]);
+        }
+      });
+    },
+    put: function (item) {
+      var self = this;
+      return new Promise(function (resolve, reject) {
+        if (!self.db) {
+          self.init().then(function (db) {
+            if (!db) return reject(new Error("No IndexedDB"));
+            self.put(item).then(resolve).catch(reject);
+          });
+          return;
+        }
+        try {
+          var tx = self.db.transaction("baba_custom_vault", "readwrite");
+          var store = tx.objectStore("baba_custom_vault");
+          var req = store.put(item);
+          req.onsuccess = function () {
+            resolve(item);
+          };
+          req.onerror = function (e) {
+            reject(e);
+          };
+        } catch (e) {
+          reject(e);
+        }
+      });
+    },
+    delete: function (id) {
+      var self = this;
+      return new Promise(function (resolve, reject) {
+        if (!self.db) {
+          self.init().then(function (db) {
+            if (!db) return resolve(false);
+            self.delete(id).then(resolve).catch(reject);
+          });
+          return;
+        }
+        try {
+          var tx = self.db.transaction("baba_custom_vault", "readwrite");
+          var store = tx.objectStore("baba_custom_vault");
+          var req = store.delete(id);
+          req.onsuccess = function () {
+            resolve(true);
+          };
+          req.onerror = function (e) {
+            reject(e);
+          };
+        } catch (e) {
+          reject(e);
+        }
+      });
+    }
+  };
+
+  function addStickerNode(sticker) {
+    setTool("select");
+    var isGif = sticker.isAnimated || (sticker.mime === "image/gif") || /\.gif$/i.test(sticker.src || "");
+    if (isGif) {
+      var src = sticker.src || sticker.dataUrl;
+      if (src && src.indexOf("data:") === 0) {
+        try {
+          var bin = atob(src.split(",")[1]);
+          var buf = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+          addAnimatedSticker(sticker, buf.buffer);
+          return;
+        } catch (e) {}
+      }
+      if (src) {
+        fetch(src)
+          .then(function (r) { return r.arrayBuffer(); })
+          .then(function (buffer) {
+            addAnimatedSticker(sticker, buffer);
+          })
+          .catch(function () {
+            loadImage(src).then(function (img) {
+              addStaticSticker(sticker, img);
+            });
+          });
+        return;
+      }
+    }
+
+    loadImage(sticker.src || sticker.dataUrl).then(function (img) {
+      addStaticSticker(sticker, img);
+    });
+  }
+
+  function addStaticSticker(sticker, img) {
+    var natW = img.naturalWidth || img.width || sticker.width || 180;
+    var natH = img.naturalHeight || img.height || sticker.height || 180;
+    var maxDim = 300;
+    var scale = 1;
+    if (natW > maxDim || natH > maxDim) {
+      scale = Math.min(maxDim / natW, maxDim / natH);
+    }
+    var w = Math.round(natW * scale);
+    var h = Math.round(natH * scale);
+    var x = Math.round((canvasW - w) / 2);
+    var y = Math.round((canvasH - h) / 2);
+
+    var imageNode = new Konva.Image({
+      image: img,
+      x: x,
+      y: y,
+      width: w,
+      height: h,
+      draggable: true,
+    });
+    layer.add(imageNode);
+    var entry = addEntry("sticker", sticker.name || "Sticker", imageNode, {
+      babaSlug: sticker.slug || ("baba-" + (sticker.id || "sticker")),
+      stickerSrc: sticker.src || sticker.dataUrl,
+      mime: sticker.mime || (sticker.type === "svg" ? "image/svg+xml" : "image/png"),
+      naturalW: natW,
+      naturalH: natH,
+      isAnimated: false,
+    });
+    selectNode(entry.id);
+    layer.batchDraw();
+  }
+
+  function addAnimatedSticker(sticker, buffer) {
+    var parsed = parseGif(buffer);
+    if (!parsed) {
+      loadImage(sticker.src || sticker.dataUrl).then(function (img) {
+        addStaticSticker(sticker, img);
+      });
+      return;
+    }
+    var canvas = document.createElement("canvas");
+    canvas.width = parsed.width;
+    canvas.height = parsed.height;
+    var ctx = canvas.getContext("2d");
+    ctx.putImageData(parsed.frames[0].imgData, 0, 0);
+
+    var natW = parsed.width;
+    var natH = parsed.height;
+    var maxDim = 300;
+    var scale = 1;
+    if (natW > maxDim || natH > maxDim) {
+      scale = Math.min(maxDim / natW, maxDim / natH);
+    }
+    var w = Math.round(natW * scale);
+    var h = Math.round(natH * scale);
+    var x = Math.round((canvasW - w) / 2);
+    var y = Math.round((canvasH - h) / 2);
+
+    var imageNode = new Konva.Image({
+      image: canvas,
+      x: x,
+      y: y,
+      width: w,
+      height: h,
+      draggable: true,
+    });
+    layer.add(imageNode);
+    var entry = addEntry("sticker", sticker.name || "Sticker", imageNode, {
+      babaSlug: sticker.slug || ("baba-" + (sticker.id || "sticker")),
+      stickerSrc: sticker.src || sticker.dataUrl,
+      mime: "image/gif",
+      naturalW: natW,
+      naturalH: natH,
+      isAnimated: true,
+    });
+
+    var runtime = {
+      frames: parsed.frames,
+      index: 0,
+      lastUpdate: performance.now(),
+      canvas: canvas,
+      ctx: ctx,
+      node: imageNode,
+      parsed: true,
+    };
+    gifs.set(entry.id, runtime);
+    if (rafId === null) rafId = requestAnimationFrame(tick);
+    selectNode(entry.id);
+    layer.batchDraw();
   }
 
   function loadImage(src) {
@@ -1088,6 +1329,7 @@
     if (tool !== "select") {
       deselect();
       if (shapesPanel && !shapesPanel.hidden) toggleShapesPanel(false);
+      if (babaPanel && !babaPanel.hidden) toggleBabaPanel(false);
     }
   }
 
@@ -1096,6 +1338,113 @@
     var open = show === undefined ? shapesPanel.hidden : !show;
     shapesPanel.hidden = !open;
     if (toolShapes) toolShapes.classList.toggle("active", open);
+    if (open && babaPanel && !babaPanel.hidden) toggleBabaPanel(false);
+  }
+
+  function toggleBabaPanel(show) {
+    if (!babaPanel) return;
+    var open = show === undefined ? babaPanel.hidden : !show;
+    babaPanel.hidden = !open;
+    if (toolStickers) toolStickers.classList.toggle("active", open);
+    if (open) {
+      if (shapesPanel && !shapesPanel.hidden) toggleShapesPanel(false);
+      loadBabaCatalog();
+      loadBabaVault();
+    }
+  }
+
+  var babaCatalogLoaded = false;
+  function loadBabaCatalog() {
+    if (babaCatalogLoaded || !babaCatalogGrid) return;
+    fetch("/canvas/api/stickers/baba/")
+      .then(function (r) {
+        if (!r.ok) throw new Error("Catalog fetch " + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        babaCatalogLoaded = true;
+        renderBabaCatalog(data.stickers || []);
+      })
+      .catch(function (err) {
+        console.warn("Could not load /canvas/api/stickers/baba/, trying static fallback:", err);
+        fetch("/static/stickers/baba/manifest.json")
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            babaCatalogLoaded = true;
+            renderBabaCatalog(data.stickers || []);
+          })
+          .catch(function () {
+            babaCatalogGrid.innerHTML = '<p class="baba-empty">Failed to load stickers.</p>';
+          });
+      });
+  }
+
+  function renderBabaCatalog(stickers) {
+    if (!babaCatalogGrid) return;
+    babaCatalogGrid.innerHTML = "";
+    if (!stickers.length) {
+      babaCatalogGrid.innerHTML = '<p class="baba-empty">No stickers available.</p>';
+      return;
+    }
+    stickers.forEach(function (s) {
+      var item = document.createElement("div");
+      item.className = "baba-item";
+      item.title = s.name;
+      item.dataset.slug = s.slug || s.id;
+      item.innerHTML =
+        '<div class="baba-preview"><img src="' + s.src + '" alt="' + s.name + '" loading="lazy"></div>' +
+        '<span class="baba-name">' + s.name + '</span>';
+      item.addEventListener("click", function () {
+        addStickerNode(s);
+        toggleBabaPanel(false);
+      });
+      babaCatalogGrid.appendChild(item);
+    });
+  }
+
+  function loadBabaVault() {
+    if (!babaVaultGrid) return;
+    babaVault.getAll().then(function (items) {
+      babaVaultGrid.innerHTML = "";
+      if (!items || !items.length) {
+        babaVaultGrid.innerHTML = '<p class="baba-empty">No custom stickers yet.<br>Upload one above!</p>';
+        return;
+      }
+      items.forEach(function (item) {
+        var el = document.createElement("div");
+        el.className = "baba-item";
+        el.title = item.name;
+        el.dataset.id = item.id;
+        el.innerHTML =
+          '<div class="baba-preview"><img src="' + item.dataUrl + '" alt="' + item.name + '"></div>' +
+          '<span class="baba-name">' + item.name + '</span>' +
+          '<button class="baba-del-btn" title="Delete custom sticker">✕</button>';
+
+        el.querySelector(".baba-del-btn").addEventListener("click", function (e) {
+          e.stopPropagation();
+          babaVault.delete(item.id).then(function () {
+            loadBabaVault();
+          });
+        });
+
+        el.addEventListener("click", function () {
+          addStickerNode({
+            id: item.id,
+            slug: "custom-" + item.id,
+            name: item.name,
+            src: item.dataUrl,
+            dataUrl: item.dataUrl,
+            width: item.width,
+            height: item.height,
+            mime: item.mime,
+            isAnimated: item.isAnimated,
+          });
+          toggleBabaPanel(false);
+        });
+
+        babaVaultGrid.appendChild(el);
+      });
+    });
   }
 
   function startDraw() {
@@ -1194,7 +1543,7 @@
     if (opacityInput) opacityInput.value = String(Math.round(activeOpacity * 100));
     if (opacityLabel) opacityLabel.textContent = Math.round(activeOpacity * 100) + "%";
     var sel = selectedId && layerMap.get(selectedId);
-    if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line")) {
+    if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line" || sel.type === "sticker" || sel.type === "image")) {
       sel.node.opacity(activeOpacity);
       layer.batchDraw();
     }
@@ -2110,6 +2459,22 @@
         a.naturalH = entry.naturalH || null;
         a.muted = !!(entry.video && entry.video.muted);
         a.volume = entry.video ? entry.video.volume : 1;
+      } else if (entry.type === "sticker") {
+        Object.assign(a, baseAttrs(node, base));
+        var img = node.image();
+        a.babaSlug = entry.babaSlug || null;
+        a.src = entry.stickerSrc || (img && img.src ? img.src : null);
+        a.mime = entry.mime || "image/png";
+        a.naturalW = entry.naturalW || null;
+        a.naturalH = entry.naturalH || null;
+        a.isAnimated = !!entry.isAnimated;
+        if (entry.isAnimated) {
+          var rt = gifs.get(entry.id);
+          a.frames = rt && rt.frames ? rt.frames.map(function (f) { return f.dataUrl || ""; }) : [];
+          a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
+          a.gifW = rt && rt.canvas ? rt.canvas.width : a.width;
+          a.gifH = rt && rt.canvas ? rt.canvas.height : a.height;
+        }
       }
       return a;
     });
@@ -2546,6 +2911,78 @@
         vEl.play().catch(function () {});
         layer.batchDraw();
       });
+    } else if (a.type === "sticker") {
+      if (!a.src) return;
+      if (a.isAnimated) {
+        var canvas = document.createElement("canvas");
+        canvas.width = a.gifW || a.width || 100;
+        canvas.height = a.gifH || a.height || 100;
+        var ctx = canvas.getContext("2d");
+        node = new Konva.Image({
+          x: a.x, y: a.y, width: a.width, height: a.height, image: canvas, draggable: !a.locked,
+        });
+        var runtime = {
+          frames: [],
+          index: 0,
+          lastUpdate: performance.now(),
+          canvas: canvas,
+          ctx: ctx,
+          node: node,
+          parsed: false,
+        };
+        var loadFrameImages = function (framesList, delaysList) {
+          Promise.all((framesList || []).map(loadImage)).then(function (imgs) {
+            imgs.forEach(function (img, i) {
+              var fc = document.createElement("canvas");
+              fc.width = img.width;
+              fc.height = img.height;
+              var fctx = fc.getContext("2d");
+              fctx.drawImage(img, 0, 0);
+              runtime.frames.push({
+                imgData: fctx.getImageData(0, 0, fc.width, fc.height),
+                delay: (delaysList && delaysList[i]) || 100,
+                dataUrl: (framesList && framesList[i]) || "",
+              });
+            });
+            runtime.parsed = true;
+            if (runtime.frames.length) {
+              ctx.putImageData(runtime.frames[0].imgData, 0, 0);
+            }
+            layer.batchDraw();
+          });
+        };
+        var hasEmbeddedFrames = a.frames && a.frames.length;
+        if (a.src && !hasEmbeddedFrames) {
+          fetch(a.src).then(function (r) {
+            if (!r.ok) throw new Error("sticker gif fetch " + r.status);
+            return r.arrayBuffer();
+          }).then(function (buffer) {
+            var parsed = parseGif(buffer);
+            if (!parsed || !parsed.frames.length) throw new Error("gif parse");
+            parsed.frames.forEach(function (f) {
+              runtime.frames.push({ imgData: f.imgData, delay: f.delay, dataUrl: f.dataUrl });
+            });
+            runtime.parsed = true;
+            ctx.putImageData(runtime.frames[0].imgData, 0, 0);
+            layer.batchDraw();
+          }).catch(function () {
+            if (hasEmbeddedFrames) loadFrameImages(a.frames, a.delays);
+          });
+        } else {
+          loadFrameImages(a.frames, a.delays);
+        }
+        gifs.set(id, runtime);
+        if (rafId === null) rafId = requestAnimationFrame(tick);
+      } else {
+        node = new Konva.Image({
+          x: a.x, y: a.y, width: a.width, height: a.height,
+          draggable: !a.locked,
+        });
+        loadImage(a.src).then(function (img) {
+          node.image(img);
+          layer.batchDraw();
+        });
+      }
     } else {
       return;
     }
@@ -2554,7 +2991,7 @@
     node.visible(a.visible !== false);
     node.draggable(!a.locked);
     node.opacity(a.opacity === undefined ? 1 : a.opacity);
-    if (a.type === "shape") {
+    if (a.type === "shape" || a.type === "sticker" || a.type === "image" || a.type === "gif") {
       node.rotation(a.rotation || 0);
       node.scaleX(a.scaleX || 1);
       node.scaleY(a.scaleY || 1);
@@ -2578,6 +3015,13 @@
       if (a.sha256) {
         extra.blossom = { url: a.src, sha256: a.sha256, mime: a.mime };
       }
+    } else if (a.type === "sticker") {
+      extra.babaSlug = a.babaSlug || null;
+      extra.stickerSrc = a.src;
+      extra.mime = a.mime || "image/png";
+      extra.naturalW = a.naturalW || null;
+      extra.naturalH = a.naturalH || null;
+      extra.isAnimated = !!a.isAnimated;
     } else if (a.type === "image" || a.type === "gif") {
       extra.mime = a.mime || null;
       extra.naturalW = a.naturalW || null;
@@ -2886,6 +3330,81 @@
     });
   }
 
+  if (toolStickers) {
+    toolStickers.addEventListener("click", function () {
+      toggleBabaPanel();
+    });
+  }
+
+  if (btnCloseBaba) {
+    btnCloseBaba.addEventListener("click", function () {
+      toggleBabaPanel(false);
+    });
+  }
+
+  if (babaPanel) {
+    document.addEventListener("click", function (e) {
+      if (babaPanel.hidden) return;
+      if (e.target === toolStickers || (toolStickers && toolStickers.contains(e.target))) return;
+      if (!babaPanel.contains(e.target)) toggleBabaPanel(false);
+    });
+
+    var babaTabs = babaPanel.querySelectorAll(".tab-btn");
+    babaTabs.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        babaTabs.forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        var tab = btn.dataset.tab;
+        if (tab === "catalog") {
+          if (babaCatalogTab) babaCatalogTab.hidden = false;
+          if (babaVaultTab) babaVaultTab.hidden = true;
+        } else if (tab === "vault") {
+          if (babaCatalogTab) babaCatalogTab.hidden = true;
+          if (babaVaultTab) babaVaultTab.hidden = false;
+          loadBabaVault();
+        }
+      });
+    });
+  }
+
+  if (babaFileInput) {
+    babaFileInput.addEventListener("change", function () {
+      var file = babaFileInput.files[0];
+      babaFileInput.value = "";
+      if (!file) return;
+
+      var reader = new FileReader();
+      reader.onload = function (evt) {
+        var dataUrl = evt.target.result;
+        var isGif = file.type === "image/gif";
+        var isAnimated = isGif;
+        var img = new Image();
+        img.onload = function () {
+          var item = {
+            id: "custom_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6),
+            name: file.name.replace(/\.[^/.]+$/, ""),
+            dataUrl: dataUrl,
+            width: img.naturalWidth || 200,
+            height: img.naturalHeight || 200,
+            mime: file.type || "image/png",
+            isAnimated: isAnimated,
+            createdAt: Date.now()
+          };
+          babaVault.put(item).then(function () {
+            loadBabaVault();
+          }).catch(function (err) {
+            console.error("Failed to store custom sticker in vault:", err);
+          });
+        };
+        img.onerror = function () {
+          console.error("Failed to load uploaded image for sticker sizing");
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   document.getElementById("tool-upload").addEventListener("click", function () {
     fileInput.click();
   });
@@ -2984,7 +3503,7 @@
     });
     opacityInput.addEventListener("change", function () {
       var sel = selectedId && layerMap.get(selectedId);
-      if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line")) pushHistory();
+      if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line" || sel.type === "sticker" || sel.type === "image")) pushHistory();
     });
   }
 

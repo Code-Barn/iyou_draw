@@ -1,0 +1,66 @@
+{
+  "version": "1.0",
+  "categories": ["Badges", "Sparkles", "Reactions"],
+  "stickers": [
+    {
+      "id": "hex_core",
+      "slug": "baba-hex-core",
+      "name": "Hex Core",
+      "category": "Badges",
+      "type": "svg",
+      "src": "/static/stickers/baba/badges/hex_core.svg",
+      "width": 180,
+      "height": 180
+    },
+    {
+      "id": "caution_stripe",
+      "slug": "baba-caution",
+      "name": "Caution",
+      "category": "Badges",
+      "type": "svg",
+      "src": "/static/stickers/baba/badges/caution_stripe.svg",
+      "width": 220,
+      "height": 70
+    },
+    {
+      "id": "signal_lost",
+      "slug": "baba-signal-lost",
+      "name": "Signal Lost",
+      "category": "Badges",
+      "type": "svg",
+      "src": "/static/stickers/baba/badges/signal_lost.svg",
+      "width": 180,
+      "height": 180
+    },
+    {
+      "id": "star_sparkle",
+      "slug": "baba-star-sparkle",
+      "name": "Star Sparkle",
+      "category": "Sparkles",
+      "type": "svg",
+      "src": "/static/stickers/baba/transparent/star_sparkle.svg",
+      "width": 160,
+      "height": 160
+    },
+    {
+      "id": "pixel_heart",
+      "slug": "baba-pixel-heart",
+      "name": "Pixel Heart",
+      "category": "Reactions",
+      "type": "svg",
+      "src": "/static/stickers/baba/transparent/pixel_heart.svg",
+      "width": 160,
+      "height": 160
+    },
+    {
+      "id": "neon_bolt",
+      "slug": "baba-neon-bolt",
+      "name": "Neon Bolt",
+      "category": "Sparkles",
+      "type": "svg",
+      "src": "/static/stickers/baba/transparent/neon_bolt.svg",
+      "width": 140,
+      "height": 200
+    }
+  ]
+}

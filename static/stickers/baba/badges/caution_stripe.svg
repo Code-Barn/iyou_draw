@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="70" viewBox="0 0 220 70">
+  <rect width="220" height="70" fill="#14100b" rx="8"/>
+  <defs>
+    <pattern id="stripep" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="20" height="20" fill="#1a130a"/>
+      <rect width="8" height="20" fill="#f5b400"/>
+    </pattern>
+  </defs>
+  <rect width="220" height="70" fill="url(#stripep)" opacity="0.9" rx="8"/>
+  <rect x="15" y="14" width="190" height="42" fill="#0d0d0d" rx="4"/>
+  <rect x="15" y="14" width="190" height="42" fill="none" stroke="#f5b400" stroke-width="2" rx="4"/>
+  <text x="110" y="44" font-family="Arial Black, Impact, sans-serif" font-size="22" font-weight="900" fill="#f5b400" text-anchor="middle" letter-spacing="3">CAUTION</text>
+  <text x="112" y="45" font-family="Arial Black, Impact, sans-serif" font-size="22" font-weight="900" fill="#ff4d4d" text-anchor="middle" letter-spacing="3" opacity="0.6">CAUTION</text>
+</svg>

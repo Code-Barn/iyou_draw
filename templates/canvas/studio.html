@@ -193,9 +193,13 @@
           <span class="tool-icon">T</span>
           <span class="tool-label">Text</span>
         </button>
-        <button class="tool" id="tool-shapes" title="Shapes &amp; Badges">
+        <button class="tool" id="tool-shapes" title="Shapes">
           <span class="tool-icon">⬡</span>
           <span class="tool-label">Shapes</span>
+        </button>
+        <button class="tool tool-btn" data-tool="sticker" id="tool-stickers" title="Stickers (Baba)">
+          <span class="tool-icon icon">🌟</span>
+          <span class="tool-label label">Stickers</span>
         </button>
         <button class="tool" id="tool-upload" title="Upload image / GIF">
           <span class="tool-icon">🖼</span>
@@ -243,20 +247,32 @@
               <span class="shape-ico shape-ico-bubble"></span><span>Bubble</span>
             </button>
           </div>
-          <h3 class="shapes-panel-title">Sticker Badges</h3>
-          <div class="shape-grid">
-            <button class="shape-btn" data-sticker="hex" title="Hex Core">
-              <span class="shape-ico shape-ico-hex"></span><span>Hex Core</span>
-            </button>
-            <button class="shape-btn" data-sticker="caution" title="Caution">
-              <span class="shape-ico shape-ico-caution"></span><span>Caution</span>
-            </button>
-            <button class="shape-btn" data-sticker="signal" title="Signal Lost">
-              <span class="shape-ico shape-ico-signal"></span><span>Signal</span>
-            </button>
-            <button class="shape-btn" data-sticker="danger" title="Danger Zone">
-              <span class="shape-ico shape-ico-danger"></span><span>Danger</span>
-            </button>
+        </div>
+
+        <div id="baba-panel" class="drawer-panel baba-panel" hidden>
+          <div class="panel-header">
+            <h3>Stickers</h3>
+            <button class="close-btn" id="btn-close-baba" title="Close stickers panel">✕</button>
+          </div>
+          <div class="baba-tabs">
+            <button class="tab-btn active" data-tab="catalog">Starter Pack</button>
+            <button class="tab-btn" data-tab="vault">My Custom</button>
+          </div>
+          <div class="baba-tab-content" id="baba-catalog-tab">
+            <div class="baba-grid" id="baba-catalog-grid">
+              <!-- Dynamically hydrated from manifest -->
+            </div>
+          </div>
+          <div class="baba-tab-content" id="baba-vault-tab" hidden>
+            <div class="vault-upload-bar">
+              <label for="baba-file-input" class="upload-label">
+                <span>➕ Upload Sticker (PNG/GIF/SVG)</span>
+              </label>
+              <input type="file" id="baba-file-input" accept="image/png,image/gif,image/webp,image/svg+xml" hidden>
+            </div>
+            <div class="baba-grid" id="baba-vault-grid">
+              <!-- Populated from IndexedDB -->
+            </div>
           </div>
         </div>
       </aside>

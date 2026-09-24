@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="200" viewBox="0 0 140 200">
+  <defs>
+    <filter id="boltGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+  <polygon points="85,8 24,104 70,104 48,192 120,84 76,84" fill="#facc15" stroke="#fef08a" stroke-width="4" stroke-linejoin="round" filter="url(#boltGlow)"/>
+  <polygon points="82,20 38,96 72,96 58,162 108,84 76,84" fill="#ffffff" opacity="0.65"/>
+</svg>
