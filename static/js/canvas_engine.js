@@ -140,7 +140,17 @@
   var stStroke = document.getElementById("st-stroke");
   var stStrokeWidth = document.getElementById("st-stroke-width");
   var shapesPanel = document.getElementById("shapes-panel");
+  var toolSelect = document.getElementById("tool-select");
+  var toolBrush = document.getElementById("tool-brush");
+  var toolEraser = document.getElementById("tool-eraser");
+  var toolText = document.getElementById("tool-text");
   var toolShapes = document.getElementById("tool-shapes");
+  var toolBucket = document.getElementById("tool-bucket");
+  var toolEyedropper = document.getElementById("tool-eyedropper");
+  var toolUpload = document.getElementById("tool-upload");
+  var toolStickers = document.getElementById("tool-stickers") || document.getElementById("btn-tool-stickers");
+  var contextualShelf = document.getElementById("contextual-tool-shelf");
+  var brushToolbar = document.getElementById("brush-toolbar");
   var primaryColorPicker = document.getElementById("primary-color-picker");
   var qpSwatches = document.getElementById("qp-swatches");
   var qpRecent = document.getElementById("qp-recent");
@@ -149,9 +159,6 @@
   var brushSizeLabel = document.getElementById("brush-size-label");
   var opacityInput = document.getElementById("opacity");
   var opacityLabel = document.getElementById("opacity-label");
-  var toolBucket = document.getElementById("tool-bucket");
-  var toolEyedropper = document.getElementById("tool-eyedropper");
-  var toolStickers = document.getElementById("tool-stickers") || document.getElementById("btn-tool-stickers");
   var babaPanel = document.getElementById("baba-panel");
   var btnCloseBaba = document.getElementById("btn-close-baba");
   var babaCatalogGrid = document.getElementById("baba-catalog-grid");
@@ -615,6 +622,7 @@
     syncOpacityFromSelection();
     layer.batchDraw();
     renderLayers();
+    updateContextualShelf();
   }
 
   function deselect(skipRender) {
@@ -629,6 +637,7 @@
     hideEffectsToolbar();
     hideVideoToolbar();
     layer.batchDraw();
+    updateContextualShelf();
   }
 
   function startTextEdit(entry) {
@@ -1362,16 +1371,39 @@
     rafId = requestAnimationFrame(tick);
   }
 
+  function updateContextualShelf() {
+    if (!contextualShelf) return;
+
+    var isBrushTool = (tool === "brush" || tool === "eraser");
+    if (brushToolbar) {
+      brushToolbar.hidden = !isBrushTool;
+    }
+
+    var hasText = textToolbar && !textToolbar.hidden;
+    var hasShape = shapeToolbar && !shapeToolbar.hidden;
+    var hasEffects = effectsToolbar && !effectsToolbar.hidden;
+    var hasVideo = videoToolbar && !videoToolbar.hidden;
+    var hasBrush = brushToolbar && !brushToolbar.hidden;
+    var hasShapeOpen = shapesPanel && !shapesPanel.hidden;
+
+    var hasActiveInspectors = hasBrush || hasText || hasShape || hasEffects || hasVideo;
+    var shouldShowShelf = hasActiveInspectors || hasShapeOpen;
+
+    contextualShelf.hidden = !shouldShowShelf;
+    contextualShelf.classList.toggle("popover-only", !hasActiveInspectors && hasShapeOpen);
+  }
+
   function setTool(next) {
     tool = next;
-    document.querySelectorAll(".tool").forEach(function (t) {
-      t.classList.toggle("active", t.id === "tool-" + next);
+    document.querySelectorAll(".tool, .tool-btn").forEach(function (t) {
+      t.classList.toggle("active", t.id === "tool-" + next || t.dataset.tool === next);
     });
     if (tool !== "select") {
       deselect();
       if (shapesPanel && !shapesPanel.hidden) toggleShapesPanel(false);
       if (babaPanel && !babaPanel.hidden) toggleBabaPanel(false);
     }
+    updateContextualShelf();
   }
 
   function toggleShapesPanel(show) {
@@ -1383,6 +1415,7 @@
       if (babaPanel && !babaPanel.hidden) toggleBabaPanel(false);
       toggleLayersPanel(false);
     }
+    updateContextualShelf();
   }
 
   function toggleBabaPanel(show) {
@@ -2137,6 +2170,7 @@
     selectedId = null;
     hideTextToolbar();
     hideShapeToolbar();
+    hideEffectsToolbar();
     hideVideoToolbar();
     layers.forEach(function (entry) { entry.node.destroy(); });
     layerMap.clear();
@@ -2155,6 +2189,7 @@
       rafId = null;
     }
     layer.batchDraw();
+    updateContextualShelf();
   }
 
   // ---------- text toolbar ----------
@@ -3500,14 +3535,24 @@
     });
   }
 
-  document.getElementById("tool-text").addEventListener("click", function () {
-    setTool("select");
-    addTextTool();
-  });
+  if (toolSelect) {
+    toolSelect.addEventListener("click", function () {
+      setTool("select");
+    });
+  }
 
-  document.getElementById("tool-shapes").addEventListener("click", function () {
-    toggleShapesPanel();
-  });
+  if (toolText) {
+    toolText.addEventListener("click", function () {
+      setTool("select");
+      addTextTool();
+    });
+  }
+
+  if (toolShapes) {
+    toolShapes.addEventListener("click", function () {
+      toggleShapesPanel();
+    });
+  }
 
   if (shapesPanel) {
     shapesPanel.addEventListener("click", function (e) {
@@ -3606,9 +3651,11 @@
     });
   }
 
-  document.getElementById("tool-upload").addEventListener("click", function () {
-    fileInput.click();
-  });
+  if (toolUpload) {
+    toolUpload.addEventListener("click", function () {
+      fileInput.click();
+    });
+  }
 
   if (toolVideo) {
     toolVideo.addEventListener("click", function () {
@@ -3649,13 +3696,17 @@
     });
   }
 
-  document.getElementById("tool-brush").addEventListener("click", function () {
-    setTool(tool === "brush" ? "select" : "brush");
-  });
+  if (toolBrush) {
+    toolBrush.addEventListener("click", function () {
+      setTool(tool === "brush" ? "select" : "brush");
+    });
+  }
 
-  document.getElementById("tool-eraser").addEventListener("click", function () {
-    setTool(tool === "eraser" ? "select" : "eraser");
-  });
+  if (toolEraser) {
+    toolEraser.addEventListener("click", function () {
+      setTool(tool === "eraser" ? "select" : "eraser");
+    });
+  }
 
   if (toolBucket) {
     toolBucket.addEventListener("click", function () {
@@ -3803,6 +3854,25 @@
       e.preventDefault();
       pushHistory();
       removeEntry(selectedId);
+      return;
+    }
+    if (!mod && !e.altKey) {
+      if (k === "v") {
+        setTool("select");
+      } else if (k === "b") {
+        setTool(tool === "brush" ? "select" : "brush");
+      } else if (k === "e") {
+        setTool(tool === "eraser" ? "select" : "eraser");
+      } else if (k === "t") {
+        setTool("select");
+        addTextTool();
+      } else if (k === "s") {
+        toggleShapesPanel();
+      } else if (k === "g") {
+        setTool(tool === "bucket" ? "select" : "bucket");
+      } else if (k === "i") {
+        activateEyedropper();
+      }
     }
   });
 
@@ -3830,7 +3900,10 @@
 
   // ---------- boot ----------
 
-  applyCanvasSize(canvasW, canvasH);  setRatioButtons();
+  applyCanvasSize(canvasW, canvasH);
+  setRatioButtons();
+  fitStage();
+  updateContextualShelf();
   if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
   setActiveColor(activeColor);
   setActiveOpacity(activeOpacity);

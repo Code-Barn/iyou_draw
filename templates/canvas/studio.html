@@ -69,115 +69,54 @@
       </div>
     </header>
 
-    <div id="brush-toolbar" class="text-toolbar quick-palette-toolbar">
-      <div class="qp-row">
-        <label class="qp-picker" title="Primary color">
-          <input type="color" id="primary-color-picker" value="#ffffff">
-        </label>
-        <div class="qp-swatches" id="qp-swatches">
-          <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="#ffffff"></button>
-          <button type="button" class="swatch" data-color="#000000" style="background:#000000" title="#000000"></button>
-          <button type="button" class="swatch" data-color="#7f7f7f" style="background:#7f7f7f" title="#7f7f7f"></button>
-          <button type="button" class="swatch" data-color="#c3c3c3" style="background:#c3c3c3" title="#c3c3c3"></button>
-          <button type="button" class="swatch" data-color="#880015" style="background:#880015" title="#880015"></button>
-          <button type="button" class="swatch" data-color="#ed1c24" style="background:#ed1c24" title="#ed1c24"></button>
-          <button type="button" class="swatch" data-color="#ff7f27" style="background:#ff7f27" title="#ff7f27"></button>
-          <button type="button" class="swatch" data-color="#fff200" style="background:#fff200" title="#fff200"></button>
-          <button type="button" class="swatch" data-color="#22b14c" style="background:#22b14c" title="#22b14c"></button>
-          <button type="button" class="swatch" data-color="#00a2e8" style="background:#00a2e8" title="#00a2e8"></button>
-          <button type="button" class="swatch" data-color="#3f48cc" style="background:#3f48cc" title="#3f48cc"></button>
-          <button type="button" class="swatch" data-color="#a349a4" style="background:#a349a4" title="#a349a4"></button>
-          <button type="button" class="swatch" data-color="#ff2a85" style="background:#ff2a85" title="#ff2a85"></button>
-          <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" title="#10b981"></button>
-          <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="#f59e0b"></button>
-          <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6" title="#3b82f6"></button>
+    <div class="studio-body">
+      <section class="workspace" id="workspace">
+        <div class="canvas-stage-wrap" id="stage-wrap">
+          <div class="canvas-host" id="canvas-host"></div>
+        </div>
+        <div class="drop-hint" id="drop-hint">Drop an image or GIF anywhere</div>
+      </section>
+    </div>
+
+    <div id="baba-panel" class="drawer-panel baba-panel" hidden>
+      <div class="panel-header">
+        <h3>Stickers</h3>
+        <button type="button" class="close-btn" id="btn-close-baba" title="Close stickers panel">✕</button>
+      </div>
+      <div class="baba-tabs">
+        <button type="button" class="tab-btn active" data-tab="catalog">Starter Pack</button>
+        <button type="button" class="tab-btn" data-tab="vault">My Custom</button>
+      </div>
+      <div class="baba-tab-content" id="baba-catalog-tab">
+        <div class="baba-grid" id="baba-catalog-grid">
+          <!-- Dynamically hydrated from manifest -->
         </div>
       </div>
-      <div class="qp-row">
-        <div class="qp-recent" id="qp-recent" hidden>
-          <span class="qp-recent-label">Recent</span>
-          <div class="qp-recent-swatches" id="qp-recent-swatches"></div>
+      <div class="baba-tab-content" id="baba-vault-tab" hidden>
+        <div class="vault-upload-bar">
+          <label for="baba-file-input" class="upload-label">
+            <span>➕ Upload Sticker (PNG/GIF/SVG)</span>
+          </label>
+          <input type="file" id="baba-file-input" accept="image/png,image/gif,image/webp,image/svg+xml" hidden>
         </div>
-        <label class="qp-brush" title="Brush size">
-          Brush
-          <input type="range" id="brush-size" min="1" max="50" value="5">
-          <span id="brush-size-label" class="brush-size-label">5</span>
-        </label>
-        <label class="qp-opacity" title="Opacity">
-          Opacity
-          <input type="range" id="opacity" min="0" max="100" value="100">
-          <span id="opacity-label" class="opacity-label">100%</span>
-        </label>
+        <div class="baba-grid" id="baba-vault-grid">
+          <!-- Populated from IndexedDB -->
+        </div>
       </div>
     </div>
 
-    <div id="text-toolbar" class="text-toolbar" hidden>
-      <label>Font
-        <select id="tt-font">
-          <option value="sans">Inter</option>
-          <option value="serif">Serif</option>
-          <option value="mono">Monospace</option>
-          <option value="script">Script</option>
-        </select>
-      </label>
-      <label>Size
-        <input id="tt-size-range" type="range" min="8" max="300" value="64">
-        <input id="tt-size-num" type="number" min="8" max="600" value="64">
-      </label>
-      <label>Fill <input id="tt-fill" type="color" value="#ffffff"></label>
-      <label>Outline <input id="tt-stroke" type="color" value="#000000">
-        <input id="tt-stroke-width" type="number" min="0" max="30" value="0" title="Outline width"></label>
-      <label><input id="tt-pill" type="checkbox"> Pill
-        <input id="tt-pill-color" type="color" value="#4f8cff"></label>
-      <label><input id="tt-shadow" type="checkbox"> Shadow</label>
-      <span id="tt-shadow-controls" class="shadow-controls" hidden>
-        <label>X <input id="tt-shadow-x" type="number" value="0"></label>
-        <label>Y <input id="tt-shadow-y" type="number" value="0"></label>
-        <label>Blur <input id="tt-shadow-blur" type="number" min="0" max="120" value="0"></label>
-        <label><input id="tt-shadow-color" type="color" value="#000000"></label>
-      </span>
-    </div>
-
-    <div id="shape-toolbar" class="text-toolbar" hidden>
-      <label>Fill <input id="st-fill" type="color" value="#4f8cff"></label>
-      <label>Stroke <input id="st-stroke" type="color" value="#ffffff">
-        <input id="st-stroke-width" type="number" min="0" max="30" value="2" title="Stroke width"></label>
-    </div>
-
-    <div id="effects-toolbar" class="text-toolbar" hidden>
-      <span class="video-toolbar-title">Effects &amp; Blend</span>
-      <label>Brightness
-        <input id="ef-brightness" type="range" min="-100" max="100" value="0">
-        <span id="ef-brightness-label" class="effect-value">0</span>
-      </label>
-      <label>Contrast
-        <input id="ef-contrast" type="range" min="-100" max="100" value="0">
-        <span id="ef-contrast-label" class="effect-value">0</span>
-      </label>
-      <label>Blur
-        <input id="ef-blur" type="range" min="0" max="30" value="0">
-        <span id="ef-blur-label" class="effect-value">0</span>
-      </label>
-      <label><input id="ef-grayscale" type="checkbox"> Grayscale</label>
-      <label>Blend
-        <select id="ef-blend">
-          <option value="source-over">Normal</option>
-          <option value="multiply">Multiply</option>
-          <option value="screen">Screen</option>
-          <option value="overlay">Overlay</option>
-          <option value="darken">Darken</option>
-          <option value="lighten">Lighten</option>
-          <option value="color-dodge">Color Dodge</option>
-        </select>
-      </label>
-    </div>
-
-    <div id="video-toolbar" class="text-toolbar" hidden>
-      <span class="video-toolbar-title">Video Base</span>
-      <button type="button" class="btn" id="vt-play" title="Play / Pause">Pause</button>
-      <button type="button" class="btn" id="vt-mute" title="Toggle sound">Mute</button>
-      <button type="button" class="btn" id="vt-replace" title="Replace the video source">Replace Video</button>
-    </div>
+    <div id="layers-scrim" class="layers-scrim" hidden></div>
+    <aside class="layers-panel" id="layers-panel">
+      <div class="layers-panel-head">
+        <div class="layers-head-title">
+          <h2>Layers</h2>
+          <span class="layer-count" id="layer-count-drawer">0</span>
+        </div>
+        <button type="button" class="close-btn" id="btn-close-layers" title="Close layers panel">✕</button>
+      </div>
+      <ul id="layer-list" class="layer-list"></ul>
+      <p class="layers-empty" id="layers-empty">No layers yet. Add text, shapes, or images.</p>
+    </aside>
 
     <div id="export-modal" class="modal-scrim" hidden>
       <div class="modal-card">
@@ -219,121 +158,189 @@
         <p class="nip94-note">Unsigned payload — sign it with your Nostr client or key before publishing.</p>
         <textarea id="nip94-json" class="nip94-json" readonly spellcheck="false"></textarea>
         <div class="nip94-actions">
-          <button id="nip94-copy" class="btn btn-primary" title="Copy event JSON">Copy JSON</button>
-          <button id="nip94-close" class="btn" title="Close">Close</button>
+          <button type="button" id="nip94-copy" class="btn btn-primary" title="Copy event JSON">Copy JSON</button>
+          <button type="button" id="nip94-close" class="btn" title="Close">Close</button>
         </div>
       </div>
     </div>
 
-    <div class="studio-body">
-      <aside class="toolbar" id="toolbar">
-        <button class="tool" id="tool-text" title="Add text">
-          <span class="tool-icon">T</span>
-          <span class="tool-label">Text</span>
-        </button>
-        <button class="tool" id="tool-shapes" title="Shapes">
-          <span class="tool-icon">⬡</span>
-          <span class="tool-label">Shapes</span>
-        </button>
-        <button class="tool tool-btn" data-tool="sticker" id="tool-stickers" title="Stickers (Baba)">
-          <span class="tool-icon icon">🌟</span>
-          <span class="tool-label label">Stickers</span>
-        </button>
-        <button class="tool" id="tool-upload" title="Upload image / GIF">
-          <span class="tool-icon">🖼</span>
-          <span class="tool-label">Image/GIF</span>
-        </button>
-        <input id="file-input" type="file" accept="image/*,.gif" hidden>
-        <button class="tool" id="tool-video" title="Upload video base layer">
-          <span class="tool-icon">🎬</span>
-          <span class="tool-label">Video</span>
-        </button>
-        <input id="video-file-input" type="file" accept="video/*" hidden>
-        <button class="tool" id="tool-brush" title="Brush (freehand pen)">
-          <span class="tool-icon">✏️</span>
-          <span class="tool-label">Brush</span>
-        </button>
-        <button class="tool" id="tool-eraser" title="Eraser">
-          <span class="tool-icon">◻</span>
-          <span class="tool-label">Eraser</span>
-        </button>
-        <button class="tool" id="tool-bucket" title="Paint bucket (flood fill)">
-          <span class="tool-icon">🪣</span>
-          <span class="tool-label">Bucket</span>
-        </button>
-        <button class="tool" id="tool-eyedropper" title="Eyedropper / color picker">
-          <span class="tool-icon">🧪</span>
-          <span class="tool-label">Eyedropper</span>
-        </button>
-
-        <div class="shapes-panel" id="shapes-panel" hidden>
-          <h3 class="shapes-panel-title">Shapes</h3>
-          <div class="shape-grid">
-            <button class="shape-btn" data-shape="rect" title="Rectangle">
-              <span class="shape-ico shape-ico-rect"></span><span>Rect</span>
-            </button>
-            <button class="shape-btn" data-shape="circle" title="Circle">
-              <span class="shape-ico shape-ico-circle"></span><span>Circle</span>
-            </button>
-            <button class="shape-btn" data-shape="star" title="Star">
-              <span class="shape-ico shape-ico-star"></span><span>Star</span>
-            </button>
-            <button class="shape-btn" data-shape="arrow" title="Arrow">
-              <span class="shape-ico shape-ico-arrow"></span><span>Arrow</span>
-            </button>
-            <button class="shape-btn" data-shape="bubble" title="Speech bubble">
-              <span class="shape-ico shape-ico-bubble"></span><span>Bubble</span>
-            </button>
+    <div id="contextual-tool-shelf" class="contextual-tool-shelf" hidden>
+      <div id="brush-toolbar" class="shelf-toolbar brush-toolbar" hidden>
+        <div class="qp-row">
+          <label class="qp-picker" title="Primary color">
+            <input type="color" id="primary-color-picker" value="#ffffff">
+          </label>
+          <div class="qp-swatches" id="qp-swatches">
+            <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="#ffffff"></button>
+            <button type="button" class="swatch" data-color="#000000" style="background:#000000" title="#000000"></button>
+            <button type="button" class="swatch" data-color="#7f7f7f" style="background:#7f7f7f" title="#7f7f7f"></button>
+            <button type="button" class="swatch" data-color="#c3c3c3" style="background:#c3c3c3" title="#c3c3c3"></button>
+            <button type="button" class="swatch" data-color="#880015" style="background:#880015" title="#880015"></button>
+            <button type="button" class="swatch" data-color="#ed1c24" style="background:#ed1c24" title="#ed1c24"></button>
+            <button type="button" class="swatch" data-color="#ff7f27" style="background:#ff7f27" title="#ff7f27"></button>
+            <button type="button" class="swatch" data-color="#fff200" style="background:#fff200" title="#fff200"></button>
+            <button type="button" class="swatch" data-color="#22b14c" style="background:#22b14c" title="#22b14c"></button>
+            <button type="button" class="swatch" data-color="#00a2e8" style="background:#00a2e8" title="#00a2e8"></button>
+            <button type="button" class="swatch" data-color="#3f48cc" style="background:#3f48cc" title="#3f48cc"></button>
+            <button type="button" class="swatch" data-color="#a349a4" style="background:#a349a4" title="#a349a4"></button>
+            <button type="button" class="swatch" data-color="#ff2a85" style="background:#ff2a85" title="#ff2a85"></button>
+            <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" title="#10b981"></button>
+            <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="#f59e0b"></button>
+            <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6" title="#3b82f6"></button>
           </div>
         </div>
-
-        <div id="baba-panel" class="drawer-panel baba-panel" hidden>
-          <div class="panel-header">
-            <h3>Stickers</h3>
-            <button class="close-btn" id="btn-close-baba" title="Close stickers panel">✕</button>
+        <div class="qp-row">
+          <div class="qp-recent" id="qp-recent" hidden>
+            <span class="qp-recent-label">Recent</span>
+            <div class="qp-recent-swatches" id="qp-recent-swatches"></div>
           </div>
-          <div class="baba-tabs">
-            <button class="tab-btn active" data-tab="catalog">Starter Pack</button>
-            <button class="tab-btn" data-tab="vault">My Custom</button>
-          </div>
-          <div class="baba-tab-content" id="baba-catalog-tab">
-            <div class="baba-grid" id="baba-catalog-grid">
-              <!-- Dynamically hydrated from manifest -->
-            </div>
-          </div>
-          <div class="baba-tab-content" id="baba-vault-tab" hidden>
-            <div class="vault-upload-bar">
-              <label for="baba-file-input" class="upload-label">
-                <span>➕ Upload Sticker (PNG/GIF/SVG)</span>
-              </label>
-              <input type="file" id="baba-file-input" accept="image/png,image/gif,image/webp,image/svg+xml" hidden>
-            </div>
-            <div class="baba-grid" id="baba-vault-grid">
-              <!-- Populated from IndexedDB -->
-            </div>
-          </div>
+          <label class="qp-brush" title="Brush size">
+            Brush
+            <input type="range" id="brush-size" min="1" max="50" value="5">
+            <span id="brush-size-label" class="brush-size-label">5</span>
+          </label>
+          <label class="qp-opacity" title="Opacity">
+            Opacity
+            <input type="range" id="opacity" min="0" max="100" value="100">
+            <span id="opacity-label" class="opacity-label">100%</span>
+          </label>
         </div>
-      </aside>
+      </div>
 
-      <section class="workspace" id="workspace">
-        <div class="canvas-stage-wrap" id="stage-wrap">
-          <div class="canvas-host" id="canvas-host"></div>
+      <div id="text-toolbar" class="shelf-toolbar text-toolbar" hidden>
+        <label>Font
+          <select id="tt-font">
+            <option value="sans">Inter</option>
+            <option value="serif">Serif</option>
+            <option value="mono">Monospace</option>
+            <option value="script">Script</option>
+          </select>
+        </label>
+        <label>Size
+          <input id="tt-size-range" type="range" min="8" max="300" value="64">
+          <input id="tt-size-num" type="number" min="8" max="600" value="64">
+        </label>
+        <label>Fill <input id="tt-fill" type="color" value="#ffffff"></label>
+        <label>Outline <input id="tt-stroke" type="color" value="#000000">
+          <input id="tt-stroke-width" type="number" min="0" max="30" value="0" title="Outline width"></label>
+        <label><input id="tt-pill" type="checkbox"> Pill
+          <input id="tt-pill-color" type="color" value="#4f8cff"></label>
+        <label><input id="tt-shadow" type="checkbox"> Shadow</label>
+        <span id="tt-shadow-controls" class="shadow-controls" hidden>
+          <label>X <input id="tt-shadow-x" type="number" value="0"></label>
+          <label>Y <input id="tt-shadow-y" type="number" value="0"></label>
+          <label>Blur <input id="tt-shadow-blur" type="number" min="0" max="120" value="0"></label>
+          <label><input id="tt-shadow-color" type="color" value="#000000"></label>
+        </span>
+      </div>
+
+      <div id="shape-toolbar" class="shelf-toolbar shape-toolbar" hidden>
+        <label>Fill <input id="st-fill" type="color" value="#4f8cff"></label>
+        <label>Stroke <input id="st-stroke" type="color" value="#ffffff">
+          <input id="st-stroke-width" type="number" min="0" max="30" value="2" title="Stroke width"></label>
+      </div>
+
+      <div class="shapes-panel" id="shapes-panel" hidden>
+        <h3 class="shapes-panel-title">Shapes</h3>
+        <div class="shape-grid">
+          <button type="button" class="shape-btn" data-shape="rect" title="Rectangle">
+            <span class="shape-ico shape-ico-rect"></span><span>Rect</span>
+          </button>
+          <button type="button" class="shape-btn" data-shape="circle" title="Circle">
+            <span class="shape-ico shape-ico-circle"></span><span>Circle</span>
+          </button>
+          <button type="button" class="shape-btn" data-shape="star" title="Star">
+            <span class="shape-ico shape-ico-star"></span><span>Star</span>
+          </button>
+          <button type="button" class="shape-btn" data-shape="arrow" title="Arrow">
+            <span class="shape-ico shape-ico-arrow"></span><span>Arrow</span>
+          </button>
+          <button type="button" class="shape-btn" data-shape="bubble" title="Speech bubble">
+            <span class="shape-ico shape-ico-bubble"></span><span>Bubble</span>
+          </button>
         </div>
-        <div class="drop-hint" id="drop-hint">Drop an image or GIF anywhere</div>
-      </section>
+      </div>
+
+      <div id="effects-toolbar" class="shelf-toolbar effects-toolbar" hidden>
+        <span class="video-toolbar-title">Effects &amp; Blend</span>
+        <label>Brightness
+          <input id="ef-brightness" type="range" min="-100" max="100" value="0">
+          <span id="ef-brightness-label" class="effect-value">0</span>
+        </label>
+        <label>Contrast
+          <input id="ef-contrast" type="range" min="-100" max="100" value="0">
+          <span id="ef-contrast-label" class="effect-value">0</span>
+        </label>
+        <label>Blur
+          <input id="ef-blur" type="range" min="0" max="30" value="0">
+          <span id="ef-blur-label" class="effect-value">0</span>
+        </label>
+        <label><input id="ef-grayscale" type="checkbox"> Grayscale</label>
+        <label>Blend
+          <select id="ef-blend">
+            <option value="source-over">Normal</option>
+            <option value="multiply">Multiply</option>
+            <option value="screen">Screen</option>
+            <option value="overlay">Overlay</option>
+            <option value="darken">Darken</option>
+            <option value="lighten">Lighten</option>
+            <option value="color-dodge">Color Dodge</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="video-toolbar" class="shelf-toolbar video-toolbar" hidden>
+        <span class="video-toolbar-title">Video Base</span>
+        <button type="button" class="btn" id="vt-play" title="Play / Pause">Pause</button>
+        <button type="button" class="btn" id="vt-mute" title="Toggle sound">Mute</button>
+        <button type="button" class="btn" id="vt-replace" title="Replace the video source">Replace Video</button>
+      </div>
     </div>
 
-    <div id="layers-scrim" class="layers-scrim" hidden></div>
-    <aside class="layers-panel" id="layers-panel">
-      <div class="layers-panel-head">
-        <div class="layers-head-title">
-          <h2>Layers</h2>
-          <span class="layer-count" id="layer-count-drawer">0</span>
-        </div>
-        <button type="button" class="close-btn" id="btn-close-layers" title="Close layers panel">✕</button>
-      </div>
-      <ul id="layer-list" class="layer-list"></ul>
-      <p class="layers-empty" id="layers-empty">No layers yet. Add text, shapes, or images.</p>
+    <aside id="toolbar" class="bottom-tool-dock" role="toolbar" aria-label="Drawing Tools">
+      <button type="button" class="tool-btn active" data-tool="select" id="tool-select" title="Select (V)">
+        <span class="icon">↖</span>
+        <span class="label">Select</span>
+      </button>
+      <button type="button" class="tool-btn" data-tool="brush" id="tool-brush" title="Brush (B)">
+        <span class="icon">✏️</span>
+        <span class="label">Brush</span>
+      </button>
+      <button type="button" class="tool-btn" data-tool="eraser" id="tool-eraser" title="Eraser (E)">
+        <span class="icon">🧹</span>
+        <span class="label">Eraser</span>
+      </button>
+      <button type="button" class="tool-btn" data-tool="sticker" id="tool-stickers" title="Stickers (Baba)">
+        <span class="icon">🌟</span>
+        <span class="label">Stickers</span>
+      </button>
+      <button type="button" id="btn-tool-stickers" hidden style="display:none;"></button>
+      <button type="button" class="tool-btn" data-tool="text" id="tool-text" title="Text (T)">
+        <span class="icon">T</span>
+        <span class="label">Text</span>
+      </button>
+      <button type="button" class="tool-btn" data-tool="shapes" id="tool-shapes" title="Shapes (S)">
+        <span class="icon">⬡</span>
+        <span class="label">Shapes</span>
+      </button>
+      <button type="button" class="tool-btn" data-tool="bucket" id="tool-bucket" title="Fill Bucket (G)">
+        <span class="icon">🪣</span>
+        <span class="label">Fill</span>
+      </button>
+      <button type="button" class="tool-btn" data-tool="eyedropper" id="tool-eyedropper" title="Eyedropper (I)">
+        <span class="icon">🧪</span>
+        <span class="label">Dropper</span>
+      </button>
+      <button type="button" class="tool-btn" id="tool-upload" title="Upload Image or GIF">
+        <span class="icon">📷</span>
+        <span class="label">Upload</span>
+      </button>
+      <input type="file" id="file-input" accept="image/*,.gif" hidden>
+      <button type="button" class="tool-btn" id="tool-video" title="Video Layer" hidden>
+        <span class="icon">🎬</span>
+        <span class="label">Video</span>
+      </button>
+      <input type="file" id="video-file-input" accept="video/*" hidden>
     </aside>
   </div>
 
