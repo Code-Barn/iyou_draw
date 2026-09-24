@@ -19,16 +19,37 @@
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
   height: 100%;
+  max-width: 100vw;
+  max-height: 100vh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
+body.home {
+  height: auto;
+  min-height: 100vh;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: auto;
+  -webkit-overscroll-behavior: auto;
+}
+
 .studio {
   display: flex;
   flex-direction: column;
+  width: 100vw;
+  max-width: 100vw;
   height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-overscroll-behavior: none;
 }
 
 /* ---------- Top Studio HUD (Fixed ~44px) ---------- */
@@ -48,6 +69,12 @@ html, body {
   white-space: nowrap;
   gap: 12px;
   z-index: 30;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.topbar::-webkit-scrollbar {
+  display: none;
 }
 
 .topbar-group {
@@ -683,11 +710,12 @@ html, body {
   border-radius: 14px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
   padding: 12px;
-  z-index: 45;
+  z-index: 50;
   display: flex;
   flex-direction: column;
   gap: 10px;
   overflow: hidden;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .baba-panel[hidden] {
@@ -1196,6 +1224,11 @@ html, body {
   background: radial-gradient(circle at 50% 40%, #1a1e27 0%, #0d0f13 100%);
   padding-bottom: 90px;
   box-sizing: border-box;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+  -webkit-overscroll-behavior: none;
 }
 
 .canvas-stage-wrap {
@@ -1203,10 +1236,15 @@ html, body {
   margin: auto;
   padding: 40px;
   flex: 0 0 auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .canvas-host {
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   background-color: #12151c;
   /* checkerboard background shows true transparency */
   background-image:
@@ -1406,8 +1444,76 @@ html, body {
   text-align: center;
 }
 
-/* ---------- Mobile Bottom Sheet Adaptation ---------- */
+/* ---------- Mobile Responsive Adaptations ---------- */
 @media (max-width: 640px) {
+  /* Top Studio HUD */
+  .topbar {
+    padding: 0 6px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .topbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .topbar-group {
+    gap: 4px;
+  }
+
+  .title-input {
+    width: 95px;
+    max-width: 110px;
+    padding: 2px 6px;
+    font-size: 11.5px;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .aspect-select {
+    padding: 2px 4px;
+    font-size: 11px;
+    max-width: 76px;
+    height: 26px;
+  }
+
+  .btn-hud {
+    padding: 2px 6px;
+    font-size: 11px;
+    height: 26px;
+  }
+
+  .btn-hud-pill {
+    padding: 2px 6px;
+    font-size: 11px;
+    height: 26px;
+  }
+
+  .btn-export {
+    padding: 2px 8px;
+    font-size: 11.5px;
+    height: 26px;
+  }
+
+  .zoom-group {
+    gap: 1px;
+  }
+
+  .zoom-group .btn-hud-icon {
+    width: 22px;
+    height: 26px;
+    padding: 0;
+  }
+
+  .zoom-group .btn-hud-pill {
+    padding: 2px 4px;
+  }
+
+  /* Layers & Baba Drawers as Bottom Sheets */
   .layers-panel {
     top: auto;
     bottom: 0;
@@ -1415,12 +1521,13 @@ html, body {
     right: 0;
     width: 100%;
     height: auto;
-    max-height: 65vh;
+    max-height: 60vh;
     border-radius: 20px 20px 0 0;
     border-left: none;
     border-top: 1px solid #1E2538;
     transform: translateY(100%);
     box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.6);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .layers-panel.open {
@@ -1428,28 +1535,38 @@ html, body {
   }
 
   .baba-panel {
+    top: auto;
     left: 0;
     right: 0;
     bottom: 0;
     width: 100%;
-    max-height: 65vh;
+    max-height: 60vh;
     border-radius: 20px 20px 0 0;
     border-left: none;
     border-right: none;
     border-top: 1px solid #1E2538;
     box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.6);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  /* Bottom Floating Dock */
   .bottom-tool-dock {
     bottom: 12px;
-    padding: 4px 8px;
+    padding: 4px 6px;
     gap: 4px;
     max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .bottom-tool-dock::-webkit-scrollbar {
+    display: none;
   }
 
   .bottom-tool-dock .tool-btn,
   .tool {
-    min-width: 42px;
+    min-width: 40px;
     height: 42px;
     padding: 3px 4px;
   }
@@ -1460,13 +1577,85 @@ html, body {
   }
 
   .bottom-tool-dock .tool-btn .label {
-    font-size: 9px;
+    font-size: 8.5px;
   }
 
+  /* Contextual Tool Shelf */
   .contextual-tool-shelf {
     bottom: 66px;
     padding: 6px 10px;
-    max-width: calc(100vw - 16px);
+    max-width: calc(100vw - 20px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .contextual-tool-shelf::-webkit-scrollbar {
+    display: none;
+  }
+
+  .brush-toolbar {
+    gap: 8px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .brush-toolbar .qp-row {
+    gap: 6px;
+  }
+
+  .qp-swatches {
+    grid-template-columns: repeat(8, 14px);
+    gap: 2px;
+  }
+
+  .swatch {
+    width: 14px;
+    height: 14px;
+  }
+
+  .shelf-toolbar {
+    gap: 8px;
+    font-size: 11px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .shelf-toolbar select,
+  .shelf-toolbar input[type="number"],
+  .shelf-toolbar input[type="text"] {
+    font-size: 11px;
+    padding: 2px 4px;
+  }
+}
+
+/* Very narrow screens (< 400px, e.g. iPhone SE, mini) */
+@media (max-width: 400px) {
+  .title-input {
+    width: 75px;
+    max-width: 85px;
+  }
+
+  .bottom-tool-dock {
+    padding: 3px 4px;
+    gap: 2px;
+    max-width: calc(100vw - 8px);
+  }
+
+  .bottom-tool-dock .tool-btn,
+  .tool {
+    min-width: 36px;
+    height: 38px;
+    padding: 2px 2px;
+  }
+
+  .bottom-tool-dock .tool-btn .label {
+    display: none;
+  }
+
+  .bottom-tool-dock .tool-btn .icon,
+  .tool-icon {
+    font-size: 17px;
   }
 }
 

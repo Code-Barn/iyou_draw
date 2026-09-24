@@ -1423,6 +1423,10 @@
     var open = show === undefined ? babaPanel.hidden : !show;
     babaPanel.hidden = !open;
     if (toolStickers) toolStickers.classList.toggle("active", open);
+    if (layersScrim && window.innerWidth <= 640) {
+      layersScrim.classList.toggle("open", open);
+      layersScrim.hidden = !open;
+    }
     if (open) {
       if (shapesPanel && !shapesPanel.hidden) toggleShapesPanel(false);
       toggleLayersPanel(false);
@@ -1437,8 +1441,10 @@
     var open = show === undefined ? !isCurrentlyOpen : !!show;
     layersPanel.classList.toggle("open", open);
     if (layersScrim) {
-      layersScrim.classList.toggle("open", open);
-      layersScrim.hidden = !open;
+      var isBabaOpenOnMobile = window.innerWidth <= 640 && babaPanel && !babaPanel.hidden;
+      var scrimActive = open || isBabaOpenOnMobile;
+      layersScrim.classList.toggle("open", scrimActive);
+      layersScrim.hidden = !scrimActive;
     }
     if (btnToggleLayers) {
       btnToggleLayers.classList.toggle("active", open);
@@ -3288,8 +3294,8 @@
     if (drawing) endDraw();
   });
 
-  stage.on("click", onStageClick);
-  stage.on("dblclick", onStageDblClick);
+  stage.on("click tap", onStageClick);
+  stage.on("dblclick dbltap", onStageDblClick);
 
   stage.on("dragend", scheduleAutosave);
   stage.on("transformend", scheduleAutosave);
@@ -3513,9 +3519,13 @@
   }
 
   if (layersScrim) {
-    layersScrim.addEventListener("click", function () {
+    var dismissDrawers = function (e) {
+      if (e && e.cancelable) e.preventDefault();
       toggleLayersPanel(false);
-    });
+      toggleBabaPanel(false);
+    };
+    layersScrim.addEventListener("click", dismissDrawers);
+    layersScrim.addEventListener("pointerdown", dismissDrawers);
   }
 
   if (layersPanel) {
@@ -3836,8 +3846,12 @@
         return;
       }
     }
-    var tag = document.activeElement && document.activeElement.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if ((exportModal && !exportModal.hidden) || (nip94Modal && !nip94Modal.hidden)) return;
+    var activeEl = document.activeElement;
+    if (activeEl) {
+      var tag = activeEl.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || activeEl.isContentEditable) return;
+    }
     var mod = e.ctrlKey || e.metaKey;
     var k = e.key.toLowerCase();
     if (mod && k === "z") {
