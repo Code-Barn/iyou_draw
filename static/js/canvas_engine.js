@@ -2554,114 +2554,120 @@
     return a;
   }
 
-  function buildManifest() {
-    var manifestLayers = layers.map(function (entry) {
-      var node = entry.node;
-      var a = {
-        id: entry.id,
-        type: entry.type,
-        name: entry.name,
-        visible: entry.visible,
-        locked: entry.locked,
-      };
-      var base = ["x", "y", "width", "height", "rotation", "scaleX", "scaleY", "opacity"];
+  function serializeEntry(entry) {
+    if (!entry) return null;
+    var node = entry.node;
+    var a = {
+      id: entry.id,
+      type: entry.type,
+      name: entry.name,
+      visible: entry.visible,
+      locked: entry.locked,
+    };
+    var base = ["x", "y", "width", "height", "rotation", "scaleX", "scaleY", "opacity"];
 
-      if (entry.type === "text") {
-        var text = entryText(entry);
-        Object.assign(a, baseAttrs(text, TEXT_ATTRS));
-        if (entry.node.pillRect) {
-          var root = entry.node;
-          base.forEach(function (k) {
-            if (root[k] && root[k]() !== undefined) a[k] = root[k]();
-          });
-          a.background = Object.assign({}, entry.background || { fill: "#4f8cff" });
-        } else {
-          a.background = null;
-        }
-      } else if (entry.type === "shape") {
-        var shapeBase = base.concat([
-          "fill", "stroke", "strokeWidth",
-          "shadowColor", "shadowOpacity", "shadowBlur", "shadowOffsetX", "shadowOffsetY",
-        ]);
-        a.shapeType = entry.shapeType || "rect";
-        if (a.shapeType === "circle") {
-          Object.assign(a, baseAttrs(node, shapeBase.concat(["radius"])));
-        } else if (a.shapeType === "star") {
-          Object.assign(a, baseAttrs(node, shapeBase.concat(["numPoints", "innerRadius", "outerRadius"])));
-        } else if (a.shapeType === "arrow") {
-          Object.assign(a, baseAttrs(node, shapeBase.concat(["points", "pointerLength", "pointerWidth"])));
-        } else if (a.shapeType === "bubble") {
-          Object.assign(a, baseAttrs(node, shapeBase.concat(["data"])));
-        } else {
-          Object.assign(a, baseAttrs(node, shapeBase.concat(["cornerRadius"])));
-        }
-      } else if (entry.type === "line") {
-        Object.assign(a, baseAttrs(node, base.concat([
-          "stroke", "strokeWidth", "lineCap", "lineJoin",
-          "globalCompositeOperation", "shadowColor", "shadowBlur",
-        ])));
-        a.points = node.points();
-      } else if (entry.type === "image") {
-        Object.assign(a, baseAttrs(node, base));
-        var img = node.image();
-        a.src = entry.bucket && entry.bucketSrc ? entry.bucketSrc
-          : (entry.blossom && entry.blossom.url ? entry.blossom.url : (img && img.src ? img.src : null));
-        a.mime = entry.mime || null;
-        a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
-        a.naturalW = entry.naturalW || null;
-        a.naturalH = entry.naturalH || null;
-        a.bucket = !!entry.bucket;
-        a.brightness = node.brightness() === undefined ? 0 : node.brightness();
-        a.contrast = node.contrast() === undefined ? 0 : node.contrast();
-        a.blurRadius = node.blurRadius() === undefined ? 0 : node.blurRadius();
-        a.grayscale = hasFilter(node, Konva.Filters.Grayscale);
-        a.globalCompositeOperation = node.globalCompositeOperation() || "source-over";
-      } else if (entry.type === "gif") {
-        Object.assign(a, baseAttrs(node, base));
+    if (entry.type === "text") {
+      var text = entryText(entry);
+      Object.assign(a, baseAttrs(text, TEXT_ATTRS));
+      if (entry.node.pillRect) {
+        var root = entry.node;
+        base.forEach(function (k) {
+          if (root[k] && root[k]() !== undefined) a[k] = root[k]();
+        });
+        a.background = Object.assign({}, entry.background || { fill: "#4f8cff" });
+      } else {
+        base.forEach(function (k) {
+          if (text[k] && text[k]() !== undefined) a[k] = text[k]();
+        });
+        a.background = null;
+      }
+    } else if (entry.type === "shape") {
+      var shapeBase = base.concat([
+        "fill", "stroke", "strokeWidth",
+        "shadowColor", "shadowOpacity", "shadowBlur", "shadowOffsetX", "shadowOffsetY",
+      ]);
+      a.shapeType = entry.shapeType || "rect";
+      if (a.shapeType === "circle") {
+        Object.assign(a, baseAttrs(node, shapeBase.concat(["radius"])));
+      } else if (a.shapeType === "star") {
+        Object.assign(a, baseAttrs(node, shapeBase.concat(["numPoints", "innerRadius", "outerRadius"])));
+      } else if (a.shapeType === "arrow") {
+        Object.assign(a, baseAttrs(node, shapeBase.concat(["points", "pointerLength", "pointerWidth"])));
+      } else if (a.shapeType === "bubble") {
+        Object.assign(a, baseAttrs(node, shapeBase.concat(["data"])));
+      } else {
+        Object.assign(a, baseAttrs(node, shapeBase.concat(["cornerRadius"])));
+      }
+    } else if (entry.type === "line") {
+      Object.assign(a, baseAttrs(node, base.concat([
+        "stroke", "strokeWidth", "lineCap", "lineJoin",
+        "globalCompositeOperation", "shadowColor", "shadowBlur",
+      ])));
+      a.points = node.points();
+    } else if (entry.type === "image") {
+      Object.assign(a, baseAttrs(node, base));
+      var img = node.image();
+      a.src = entry.bucket && entry.bucketSrc ? entry.bucketSrc
+        : (entry.blossom && entry.blossom.url ? entry.blossom.url : (img && img.src ? img.src : null));
+      a.mime = entry.mime || null;
+      a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
+      a.naturalW = entry.naturalW || null;
+      a.naturalH = entry.naturalH || null;
+      a.bucket = !!entry.bucket;
+      a.brightness = node.brightness() === undefined ? 0 : node.brightness();
+      a.contrast = node.contrast() === undefined ? 0 : node.contrast();
+      a.blurRadius = node.blurRadius() === undefined ? 0 : node.blurRadius();
+      a.grayscale = hasFilter(node, Konva.Filters.Grayscale);
+      a.globalCompositeOperation = node.globalCompositeOperation() || "source-over";
+    } else if (entry.type === "gif") {
+      Object.assign(a, baseAttrs(node, base));
+      var rt = gifs.get(entry.id);
+      a.mime = entry.mime || "image/gif";
+      a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
+      a.naturalW = entry.naturalW || null;
+      a.naturalH = entry.naturalH || null;
+      if (entry.blossom && entry.blossom.url) {
+        a.src = entry.blossom.url;
+        a.frames = [];
+        a.delays = [];
+      } else {
+        a.src = null;
+        a.frames = rt && rt.frames ? rt.frames.map(function (f) { return f.dataUrl || ""; }) : [];
+        a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
+      }
+      a.gifW = rt && rt.canvas ? rt.canvas.width : a.width;
+      a.gifH = rt && rt.canvas ? rt.canvas.height : a.height;
+    } else if (entry.type === "video") {
+      Object.assign(a, baseAttrs(node, base));
+      a.src = entry.blossom && entry.blossom.url ? entry.blossom.url : entry.src;
+      a.mime = entry.mime || null;
+      a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
+      a.naturalW = entry.naturalW || null;
+      a.naturalH = entry.naturalH || null;
+      a.muted = !!(entry.video && entry.video.muted);
+      a.volume = entry.video ? entry.video.volume : 1;
+    } else if (entry.type === "sticker") {
+      Object.assign(a, baseAttrs(node, base));
+      var img = node.image();
+      a.babaSlug = entry.babaSlug || null;
+      a.src = entry.stickerSrc || (img && img.src ? img.src : null);
+      a.mime = entry.mime || "image/png";
+      a.naturalW = entry.naturalW || null;
+      a.naturalH = entry.naturalH || null;
+      a.isAnimated = !!entry.isAnimated;
+      if (entry.isAnimated) {
         var rt = gifs.get(entry.id);
-        a.mime = entry.mime || "image/gif";
-        a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
-        a.naturalW = entry.naturalW || null;
-        a.naturalH = entry.naturalH || null;
-        if (entry.blossom && entry.blossom.url) {
-          a.src = entry.blossom.url;
-          a.frames = [];
-          a.delays = [];
-        } else {
-          a.src = null;
-          a.frames = rt && rt.frames ? rt.frames.map(function (f) { return f.dataUrl || ""; }) : [];
-          a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
-        }
+        a.frames = rt && rt.frames ? rt.frames.map(function (f) { return f.dataUrl || ""; }) : [];
+        a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
         a.gifW = rt && rt.canvas ? rt.canvas.width : a.width;
         a.gifH = rt && rt.canvas ? rt.canvas.height : a.height;
-      } else if (entry.type === "video") {
-        Object.assign(a, baseAttrs(node, base));
-        a.src = entry.blossom && entry.blossom.url ? entry.blossom.url : entry.src;
-        a.mime = entry.mime || null;
-        a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
-        a.naturalW = entry.naturalW || null;
-        a.naturalH = entry.naturalH || null;
-        a.muted = !!(entry.video && entry.video.muted);
-        a.volume = entry.video ? entry.video.volume : 1;
-      } else if (entry.type === "sticker") {
-        Object.assign(a, baseAttrs(node, base));
-        var img = node.image();
-        a.babaSlug = entry.babaSlug || null;
-        a.src = entry.stickerSrc || (img && img.src ? img.src : null);
-        a.mime = entry.mime || "image/png";
-        a.naturalW = entry.naturalW || null;
-        a.naturalH = entry.naturalH || null;
-        a.isAnimated = !!entry.isAnimated;
-        if (entry.isAnimated) {
-          var rt = gifs.get(entry.id);
-          a.frames = rt && rt.frames ? rt.frames.map(function (f) { return f.dataUrl || ""; }) : [];
-          a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
-          a.gifW = rt && rt.canvas ? rt.canvas.width : a.width;
-          a.gifH = rt && rt.canvas ? rt.canvas.height : a.height;
-        }
       }
-      return a;
-    });
+    }
+    return a;
+  }
+
+  function buildManifest() {
+    var manifestLayers = layers.map(serializeEntry);
 
     var canvasMeta = { width: canvasW, height: canvasH, aspectRatio: aspectRatio };
     if (backgroundFill) canvasMeta.backgroundColor = backgroundFill;
@@ -3030,7 +3036,9 @@
           break;
         case "arrow":
           node = new Konva.Arrow(Object.assign({
-            points: a.points || [a.x, a.y, (a.x || 0) + 220, a.y],
+            x: a.x || 0,
+            y: a.y || 0,
+            points: a.points || [a.x || 0, a.y || 0, (a.x || 0) + 220, a.y || 0],
             pointerLength: a.pointerLength || 30,
             pointerWidth: a.pointerWidth || 26,
             stroke: a.fill || a.stroke
@@ -3048,23 +3056,30 @@
       }
     } else if (a.type === "line") {
       node = new Konva.Line({
+        x: a.x || 0,
+        y: a.y || 0,
         points: a.points || [], stroke: a.stroke, strokeWidth: a.strokeWidth,
         lineCap: a.lineCap, lineJoin: a.lineJoin,
         globalCompositeOperation: a.globalCompositeOperation,
         draggable: !a.locked,
       });
     } else if (a.type === "image") {
-      if (!a.src) return;
+      if (!a.src && !a._sourceImage) return;
       node = new Konva.Image({
         x: a.x, y: a.y, width: a.width, height: a.height,
         draggable: a.bucket ? false : !a.locked,
         listening: a.bucket ? false : true,
       });
-      loadImage(a.src).then(function (img) {
-        node.image(img);
+      if (a._sourceImage) {
+        node.image(a._sourceImage);
         applyImageEffectAttrs(node, a);
-        layer.batchDraw();
-      });
+      } else if (a.src) {
+        loadImage(a.src).then(function (img) {
+          node.image(img);
+          applyImageEffectAttrs(node, a);
+          layer.batchDraw();
+        });
+      }
     } else if (a.type === "gif") {
       var canvas = document.createElement("canvas");
       canvas.width = a.gifW || a.width || 100;
@@ -3163,7 +3178,7 @@
         layer.batchDraw();
       });
     } else if (a.type === "sticker") {
-      if (!a.src) return;
+      if (!a.src && !a._sourceImage) return;
       if (a.isAnimated) {
         var canvas = document.createElement("canvas");
         canvas.width = a.gifW || a.width || 100;
@@ -3229,10 +3244,14 @@
           x: a.x, y: a.y, width: a.width, height: a.height,
           draggable: !a.locked,
         });
-        loadImage(a.src).then(function (img) {
-          node.image(img);
-          layer.batchDraw();
-        });
+        if (a._sourceImage) {
+          node.image(a._sourceImage);
+        } else if (a.src) {
+          loadImage(a.src).then(function (img) {
+            node.image(img);
+            layer.batchDraw();
+          });
+        }
       }
     } else {
       return;
@@ -3242,11 +3261,9 @@
     node.visible(a.visible !== false);
     node.draggable(!a.locked);
     node.opacity(a.opacity === undefined ? 1 : a.opacity);
-    if (a.type === "shape" || a.type === "sticker" || a.type === "image" || a.type === "gif") {
-      node.rotation(a.rotation || 0);
-      node.scaleX(a.scaleX || 1);
-      node.scaleY(a.scaleY || 1);
-    }
+    node.rotation(a.rotation || 0);
+    node.scaleX(a.scaleX === undefined ? 1 : a.scaleX);
+    node.scaleY(a.scaleY === undefined ? 1 : a.scaleY);
     layer.add(node);
     wireHistoryEvents(node);
     layoutPill(node);
@@ -3268,7 +3285,7 @@
       }
     } else if (a.type === "sticker") {
       extra.babaSlug = a.babaSlug || null;
-      extra.stickerSrc = a.src;
+      extra.stickerSrc = a.src || (a._sourceImage ? a._sourceImage.src : null);
       extra.mime = a.mime || "image/png";
       extra.naturalW = a.naturalW || null;
       extra.naturalH = a.naturalH || null;
@@ -3282,23 +3299,82 @@
         extra.blossom = { url: a.src, sha256: a.sha256, mime: a.mime };
       }
     }
-    layerMap.set(id, Object.assign({
+    var entry = Object.assign({
       id: id,
       type: a.type,
       name: a.name,
       visible: a.visible !== false,
       locked: !!a.locked,
       node: node
-    }, extra));
-    layers.unshift(Object.assign({
-      id: id,
-      type: a.type,
-      name: a.name,
-      visible: a.visible !== false,
-      locked: !!a.locked,
-      node: node
-    }, extra));
+    }, extra);
+    layerMap.set(id, entry);
+    layers.unshift(entry);
+    return entry;
   }
+
+  // ---------- clipboard ----------
+
+  var canvasClipboard = null;
+
+  function copySelectedNode() {
+    if (!selectedId) return null;
+    var entry = layerMap.get(selectedId);
+    if (!entry || !entry.node) return null;
+    var desc = serializeEntry(entry);
+    if (!desc) return null;
+    if (entry.node && typeof entry.node.image === "function") {
+      var img = entry.node.image();
+      if (img && !(img instanceof HTMLVideoElement) && !(img instanceof HTMLCanvasElement)) {
+        desc._sourceImage = img;
+      }
+    }
+    canvasClipboard = desc;
+    return canvasClipboard;
+  }
+
+  function pasteClipboard() {
+    if (!canvasClipboard) return null;
+    var desc = Object.assign({}, canvasClipboard);
+    if (canvasClipboard.points) desc.points = canvasClipboard.points.slice();
+    if (canvasClipboard.frames) desc.frames = canvasClipboard.frames.slice();
+    if (canvasClipboard.delays) desc.delays = canvasClipboard.delays.slice();
+    if (canvasClipboard.background) desc.background = Object.assign({}, canvasClipboard.background);
+    if (canvasClipboard._sourceImage) desc._sourceImage = canvasClipboard._sourceImage;
+
+    var newId = uid();
+    desc.id = newId;
+    if (desc.name) {
+      desc.name = desc.name + " Copy";
+    }
+    desc.x = (desc.x || 0) + 24;
+    desc.y = (desc.y || 0) + 24;
+
+    canvasClipboard.x = desc.x;
+    canvasClipboard.y = desc.y;
+
+    setTool("select");
+    var newEntry = createNodeFromAttrs(desc);
+    if (!newEntry) return null;
+
+    reapplyZOrder();
+    renderLayers();
+    selectNode(newId);
+    layer.batchDraw();
+    pushHistory();
+    scheduleAutosave();
+    return newEntry;
+  }
+
+  function duplicateSelectedNode() {
+    if (!selectedId) return null;
+    copySelectedNode();
+    return pasteClipboard();
+  }
+
+  window.__canvasClipboard = function () { return canvasClipboard; };
+  window.__copySelectedNode = copySelectedNode;
+  window.__pasteClipboard = pasteClipboard;
+  window.__duplicateSelectedNode = duplicateSelectedNode;
 
   function loadProject() {
     var el = document.getElementById("project-manifest");
@@ -3983,6 +4059,26 @@
     if (mod && k === "y") {
       e.preventDefault();
       redo();
+      return;
+    }
+    if (mod && k === "c") {
+      if (selectedId) {
+        copySelectedNode();
+      }
+      return;
+    }
+    if (mod && k === "v") {
+      if (canvasClipboard) {
+        e.preventDefault();
+        pasteClipboard();
+      }
+      return;
+    }
+    if (mod && k === "d") {
+      e.preventDefault();
+      if (selectedId) {
+        duplicateSelectedNode();
+      }
       return;
     }
     if ((e.key === "Delete" || e.key === "Backspace") && selectedId && tool === "select") {
