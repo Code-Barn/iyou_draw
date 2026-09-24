@@ -3,9 +3,9 @@ from django.contrib import admin
 from django.views.generic import RedirectView
 
 from core import views as core_views
-from core.auth_pkce import (
-    PKCEOIDCAuthenticationRequestView,
+from apps.core.auth_pkce import (
     PKCEOIDCAuthenticationCallbackView,
+    PKCEOIDCAuthenticationRequestView,
     PKCEOIDCLogoutView,
 )
 

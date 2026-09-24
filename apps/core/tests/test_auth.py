@@ -52,6 +52,68 @@ class PKCEAuthTests(TestCase):
         # User is no longer authenticated in session
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def test_logout_post_clears_session_and_redirects_home(self):
+        user = User.objects.create_user(username="did:key:z6MkuPostLogoutUser")
+        self.client.force_login(user)
+
+        response = self.client.post(reverse("oidc_logout"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_evaluate_sovereign_admin_posture(self):
+        from apps.core.auth_pkce import evaluate_sovereign_admin_posture
+
+        normal_user = User.objects.create_user(username="did:key:z6MkuNormalUser")
+        evaluate_sovereign_admin_posture(normal_user)
+        self.assertFalse(normal_user.is_staff)
+        self.assertFalse(normal_user.is_superuser)
+
+        admin_user = User.objects.create_user(username=settings.ADMIN_DID)
+        evaluate_sovereign_admin_posture(admin_user)
+        self.assertTrue(admin_user.is_staff)
+        self.assertTrue(admin_user.is_superuser)
+        self.assertFalse(admin_user.has_usable_password())
+
+    def test_pkce_backend_authenticate(self):
+        from unittest.mock import patch
+        from django.test import RequestFactory
+        from apps.core.auth_pkce import PKCEAuthenticationBackend
+
+        backend = PKCEAuthenticationBackend()
+        rf = RequestFactory()
+
+        # Missing params returns None
+        req = rf.get("/oidc/callback/")
+        self.assertIsNone(backend.authenticate(req))
+
+        req = rf.get("/oidc/callback/", {"code": "c"})
+        self.assertIsNone(backend.authenticate(req))
+
+        # Successful auth
+        req = rf.get("/oidc/callback/", {"code": "authcode", "state": "teststate"})
+        with patch("apps.core.auth_pkce.requests.post") as mock_post, patch(
+            "apps.core.auth_pkce.requests.get"
+        ) as mock_get:
+            mock_post.return_value.status_code = 200
+            mock_post.return_value.json.return_value = {"access_token": "token123"}
+            mock_get.return_value.status_code = 200
+            mock_get.return_value.json.return_value = {
+                "sub": "did:key:z6MkuAuthenticatedBackendUser",
+                "email": "backend@iyou.me",
+            }
+
+            user = backend.authenticate(req, code_verifier="verifier123")
+            self.assertIsNotNone(user)
+            self.assertEqual(user.username, "did:key:z6MkuAuthenticatedBackendUser")
+            self.assertEqual(user.email, "backend@iyou.me")
+            self.assertFalse(user.has_usable_password())
+
+            # get_user works
+            fetched = backend.get_user(user.pk)
+            self.assertEqual(fetched, user)
+            self.assertIsNone(backend.get_user(999999))
+
 
 class AuthenticatedProjectSaveTests(TestCase):
     def test_authenticated_user_saves_project_associated_with_user(self):

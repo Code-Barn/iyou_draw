@@ -29,11 +29,12 @@ CSRF_COOKIE_NAME = "draw_csrftoken"
 
 # --- Authentication ---
 AUTHENTICATION_BACKENDS = [
-    "core.auth.SovereignOIDCBackend",
+    "apps.core.auth_pkce.PKCEAuthenticationBackend",
     "django.contrib.auth.backends.ModelBackend",
 ]
 
 LOGIN_REDIRECT_URL = "/"
+LOGIN_REDIRECT_URL_FAILURE = "/"
 LOGOUT_REDIRECT_URL = "/"
 LOGIN_URL = "oidc_authentication_init"
 
@@ -61,7 +62,8 @@ OIDC_OP_JWKS_ENDPOINT = env(
 OIDC_RP_SCOPES = "openid profile email"
 OIDC_USE_PKCE = True
 OIDC_PKCE_CODE_CHALLENGE_METHOD = "S256"
-OIDC_USE_NONCE = True
+OIDC_USE_NONCE = False
+OIDC_AUTHENTICATION_CALLBACK_URL = "oidc_authentication_callback"
 OIDC_CREATE_USER = True
 ADMIN_DID = env(
     "ADMIN_DID", default="did:key:z6MknA51zaT8CpPx3qvAoqHDiXpSZnp4EqpQnw8FKbnbR5YV"
