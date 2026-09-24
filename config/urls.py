@@ -1,5 +1,6 @@
 from django.urls import include, path
 from django.contrib import admin
+from django.views.generic import RedirectView
 
 from core.auth_pkce import (
     PKCEOIDCAuthenticationRequestView,
@@ -9,6 +10,10 @@ from core.auth_pkce import (
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path(
+        "favicon.ico",
+        RedirectView.as_view(url="/static/img/favicon.png", permanent=True),
+    ),
     path("", include("core.urls")),
     path("canvas/", include("canvas.urls")),
     path(
