@@ -41,17 +41,22 @@ LOGIN_URL = "oidc_authentication_init"
 OIDC_RP_CLIENT_ID = env("OIDC_RP_CLIENT_ID", default="iyou-draw-satellite-client")
 OIDC_RP_CLIENT_SECRET = None  # Secretless PKCE
 OIDC_RP_SIGN_ALGO = "RS256"
+IDP_BASE_PUBLIC_URL = env("IDP_BASE_PUBLIC_URL", default="https://iyou.me")
 OIDC_OP_AUTHORIZATION_ENDPOINT = env(
-    "OIDC_OP_AUTHORIZATION_ENDPOINT", default="https://idp.iyou.me/openid/authorize/"
+    "OIDC_OP_AUTHORIZATION_ENDPOINT",
+    default=f"{IDP_BASE_PUBLIC_URL}/openid/authorize/",
 )
 OIDC_OP_TOKEN_ENDPOINT = env(
-    "OIDC_OP_TOKEN_ENDPOINT", default="https://idp.iyou.me/openid/token/"
+    "OIDC_OP_TOKEN_ENDPOINT",
+    default=f"{IDP_BASE_PUBLIC_URL}/openid/token/",
 )
 OIDC_OP_USER_ENDPOINT = env(
-    "OIDC_OP_USER_ENDPOINT", default="https://idp.iyou.me/openid/userinfo/"
+    "OIDC_OP_USER_ENDPOINT",
+    default=f"{IDP_BASE_PUBLIC_URL}/openid/userinfo/",
 )
 OIDC_OP_JWKS_ENDPOINT = env(
-    "OIDC_OP_JWKS_ENDPOINT", default="https://idp.iyou.me/openid/jwks/"
+    "OIDC_OP_JWKS_ENDPOINT",
+    default=f"{IDP_BASE_PUBLIC_URL}/openid/jwks/",
 )
 OIDC_RP_SCOPES = "openid profile email"
 OIDC_USE_PKCE = True
@@ -98,6 +103,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.user_identity",
             ],
         },
     },

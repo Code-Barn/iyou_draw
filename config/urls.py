@@ -2,6 +2,7 @@ from django.urls import include, path
 from django.contrib import admin
 from django.views.generic import RedirectView
 
+from core import views as core_views
 from core.auth_pkce import (
     PKCEOIDCAuthenticationRequestView,
     PKCEOIDCAuthenticationCallbackView,
@@ -15,6 +16,7 @@ urlpatterns = [
         RedirectView.as_view(url="/static/img/favicon.png", permanent=True),
     ),
     path("", include("core.urls")),
+    path("dashboard/", core_views.home, name="dashboard"),
     path("canvas/", include("canvas.urls")),
     path(
         "oidc/authenticate/",

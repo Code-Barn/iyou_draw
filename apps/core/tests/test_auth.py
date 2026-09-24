@@ -22,7 +22,10 @@ class PKCEAuthTests(TestCase):
         redirect_url = response["Location"]
         parsed = urlparse(redirect_url)
 
+        self.assertEqual(settings.IDP_BASE_PUBLIC_URL, "https://iyou.me")
         self.assertTrue(redirect_url.startswith(settings.OIDC_OP_AUTHORIZATION_ENDPOINT))
+        self.assertTrue(redirect_url.startswith("https://iyou.me/openid/authorize/"))
+        self.assertNotIn("idp.iyou.me", redirect_url)
 
         params = parse_qs(parsed.query)
         self.assertEqual(params.get("client_id"), ["iyou-draw-satellite-client"])
@@ -122,10 +125,36 @@ class HeaderAndFooterTests(TestCase):
             response = self.client.get(reverse(route_name))
             self.assertEqual(response.status_code, 200)
             self.assertContains(response, 'src="/static/img/logo_square_sm.png"')
+            self.assertContains(response, 'w-11 h-11 sm:w-12 sm:h-12 rounded-xl')
             self.assertContains(response, 'alt="iyou_draw logo"')
             self.assertContains(response, '<span class="text-slate-400 dark:text-slate-500 font-medium">iyou</span>')
             self.assertContains(response, '<span class="text-fuchsia-600 dark:text-fuchsia-400 font-extrabold">_draw</span>')
             self.assertContains(response, 'CANVAS')
+
+    def test_header_authenticated_state(self):
+        user = User.objects.create_user(username="did:key:z6MkuAuthenticatedUser")
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("core:home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="active-persona-dot"')
+        self.assertContains(response, 'bg-emerald-500 animate-pulse')
+        self.assertContains(response, 'did:key:z6MkuAut'[:16])
+        self.assertContains(response, reverse("oidc_logout"))
+        self.assertContains(response, 'Sign Out')
+        self.assertNotContains(response, 'Sovereign Key Required')
+
+        # Verify dashboard reverse works and returns 200
+        dash_response = self.client.get(reverse("dashboard"))
+        self.assertEqual(dash_response.status_code, 200)
+
+    def test_header_unauthenticated_state(self):
+        response = self.client.get(reverse("core:home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Sovereign Key Required')
+        self.assertContains(response, reverse("oidc_authentication_init"))
+        self.assertContains(response, 'Authenticate')
+        self.assertNotContains(response, 'id="active-persona-dot"')
 
     def test_home_renders_canonical_footer(self):
         response = self.client.get(reverse("core:home"))
