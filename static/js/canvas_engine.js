@@ -162,6 +162,11 @@
   var ttShadowColor = document.getElementById("tt-shadow-color");
   var ttShadowControls = document.getElementById("tt-shadow-controls");
   var exportBadge = document.getElementById("export-badge");
+  var exportModal = document.getElementById("export-modal");
+  var btnOpenExport = document.getElementById("btn-open-export");
+  var btnCloseExport = document.getElementById("btn-close-export");
+  var btnToggleLayers = document.getElementById("btn-toggle-layers");
+  var aspectSelect = document.getElementById("aspect-select");
   var btnNip94 = document.getElementById("btn-nip94");
   var nip94Modal = document.getElementById("nip94-modal");
   var nip94Json = document.getElementById("nip94-json");
@@ -326,10 +331,19 @@
   }
 
   function setRatioButtons() {
-    ratioGroup.querySelectorAll(".btn-ratio").forEach(function (btn) {
-      btn.classList.toggle("active", btn.dataset.ratio === aspectRatio);
-    });
-    ratioGroup.classList.toggle("show-custom", aspectRatio === "custom");
+    if (ratioGroup) {
+      ratioGroup.querySelectorAll(".btn-ratio").forEach(function (btn) {
+        btn.classList.toggle("active", btn.dataset.ratio === aspectRatio);
+      });
+      ratioGroup.classList.toggle("show-custom", aspectRatio === "custom");
+    }
+    if (aspectSelect) {
+      aspectSelect.value = aspectRatio;
+    }
+    var customWrap = document.getElementById("custom-size-wrap");
+    if (customWrap) {
+      customWrap.hidden = (aspectRatio !== "custom");
+    }
   }
 
   function applyRatio(ratio, w, h) {
@@ -527,7 +541,10 @@
 
   function renderLayers() {
     layerList.innerHTML = "";
-    layerCount.textContent = layers.length;
+    if (layerCount) layerCount.textContent = layers.length;
+    document.querySelectorAll(".layer-count").forEach(function (el) {
+      el.textContent = layers.length;
+    });
     layersEmpty.style.display = layers.length ? "none" : "block";
 
     var icons = { text: "T", shape: "▭", image: "🖼", gif: "🎞", line: "✏️", video: "🎬", sticker: "🌟" };
@@ -2316,6 +2333,7 @@
   }
 
   function openNip94Modal() {
+    if (exportModal) exportModal.hidden = true;
     if (!nip94Modal || !window.BlossomUploader) return;
     var entry = mediaEntryForNip94();
     if (!entry) {
@@ -3401,6 +3419,29 @@
   document.getElementById("btn-export-png").addEventListener("click", exportPng);
   document.getElementById("btn-export-webm").addEventListener("click", exportAnimatedLoop);
 
+  function openExportModal() {
+    if (exportModal) exportModal.hidden = false;
+  }
+
+  function closeExportModal() {
+    if (exportModal) exportModal.hidden = true;
+  }
+
+  if (btnOpenExport) btnOpenExport.addEventListener("click", openExportModal);
+  if (btnCloseExport) btnCloseExport.addEventListener("click", closeExportModal);
+  if (exportModal) {
+    exportModal.addEventListener("click", function (e) {
+      if (e.target === exportModal) closeExportModal();
+    });
+  }
+
+  if (btnToggleLayers) {
+    btnToggleLayers.addEventListener("click", function () {
+      var panel = document.getElementById("layers-panel");
+      if (panel) panel.classList.toggle("open");
+    });
+  }
+
   if (btnNip94) btnNip94.addEventListener("click", openNip94Modal);
   if (nip94Close) nip94Close.addEventListener("click", closeNip94Modal);
   if (nip94Copy) nip94Copy.addEventListener("click", copyNip94Json);
@@ -3624,30 +3665,65 @@
     fileInput.value = "";
   });
 
-  ratioGroup.addEventListener("click", function (e) {
-    var btn = e.target.closest(".btn-ratio");
-    if (!btn) return;
-    var ratio = btn.dataset.ratio;
-    if (ratio === "custom") {
-      customW.value = canvasW;
-      customH.value = canvasH;
-      aspectRatio = "custom";
-      setRatioButtons();
-      return;
-    }
-    var dims = PRESETS[ratio];
-    applyRatio(ratio, dims[0], dims[1]);
-  });
+  if (aspectSelect) {
+    aspectSelect.addEventListener("change", function () {
+      var val = aspectSelect.value;
+      if (val === "custom") {
+        if (customW) customW.value = canvasW;
+        if (customH) customH.value = canvasH;
+        aspectRatio = "custom";
+        setRatioButtons();
+        return;
+      }
+      var dims = PRESETS[val];
+      if (dims) {
+        applyRatio(val, dims[0], dims[1]);
+      }
+    });
+  }
 
-  document.getElementById("apply-custom").addEventListener("click", function () {
-    var w = clamp(parseInt(customW.value, 10) || 1080, 16, 8192);
-    var h = clamp(parseInt(customH.value, 10) || 1080, 16, 8192);
-    applyCanvasSize(w, h);
-    setRatioButtons();
-    pushHistory();
-  });
+  if (ratioGroup) {
+    ratioGroup.addEventListener("click", function (e) {
+      var btn = e.target.closest(".btn-ratio");
+      if (!btn) return;
+      var ratio = btn.dataset.ratio;
+      if (ratio === "custom") {
+        if (customW) customW.value = canvasW;
+        if (customH) customH.value = canvasH;
+        aspectRatio = "custom";
+        setRatioButtons();
+        return;
+      }
+      var dims = PRESETS[ratio];
+      if (dims) {
+        applyRatio(ratio, dims[0], dims[1]);
+      }
+    });
+  }
+
+  var applyCustomBtn = document.getElementById("apply-custom");
+  if (applyCustomBtn) {
+    applyCustomBtn.addEventListener("click", function () {
+      var w = clamp(parseInt(customW.value, 10) || 1080, 16, 8192);
+      var h = clamp(parseInt(customH.value, 10) || 1080, 16, 8192);
+      aspectRatio = "custom";
+      applyCanvasSize(w, h);
+      setRatioButtons();
+      pushHistory();
+    });
+  }
 
   window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      if (exportModal && !exportModal.hidden) {
+        closeExportModal();
+        return;
+      }
+      if (nip94Modal && !nip94Modal.hidden) {
+        closeNip94Modal();
+        return;
+      }
+    }
     var tag = document.activeElement && document.activeElement.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     var mod = e.ctrlKey || e.metaKey;

@@ -24,88 +24,92 @@
 
   <div class="studio pt-0">
     <header class="topbar">
-      <div class="topbar-group">
-        <input id="project-title" class="title-input" value="{{ project.title|default:'Untitled Collage' }}" maxlength="200">
+      <div class="topbar-group topbar-left">
+        <button id="btn-undo" class="btn btn-hud" title="Undo (Ctrl+Z)" disabled>↩ Undo</button>
+        <button id="btn-redo" class="btn btn-hud" title="Redo (Ctrl+Y)" disabled>↪ Redo</button>
+        <input id="project-title" class="title-input" value="{{ project.title|default:'Untitled Collage' }}" maxlength="200" title="Project Title">
       </div>
 
-      <div class="topbar-group ratio-group" id="ratio-group">
-        <button class="btn btn-ratio active" data-ratio="9:16" data-w="1080" data-h="1920">9:16 Portrait</button>
-        <button class="btn btn-ratio" data-ratio="1:1" data-w="1080" data-h="1080">1:1 Square</button>
-        <button class="btn btn-ratio" data-ratio="16:9" data-w="1920" data-h="1080">16:9 Landscape</button>
-        <button class="btn btn-ratio" data-ratio="custom">Custom</button>
-        <span class="custom-size">
+      <div class="topbar-group topbar-center" id="ratio-group">
+        <select id="aspect-select" class="aspect-select" title="Aspect Ratio">
+          <option value="9:16">9:16 Portrait</option>
+          <option value="1:1">1:1 Square</option>
+          <option value="16:9">16:9 Landscape</option>
+          <option value="custom">Custom...</option>
+        </select>
+        <span id="custom-size-wrap" class="custom-size" hidden>
           <input id="custom-w" type="number" min="16" max="8192" value="1080" placeholder="W">
           ×
           <input id="custom-h" type="number" min="16" max="8192" value="1080" placeholder="H">
-          <button id="apply-custom" class="btn">Apply</button>
+          <button id="apply-custom" class="btn btn-hud">Apply</button>
         </span>
+        <div class="ratio-legacy-buttons" hidden style="display:none;">
+          <button class="btn btn-ratio active" data-ratio="9:16" data-w="1080" data-h="1920">9:16 Portrait</button>
+          <button class="btn btn-ratio" data-ratio="1:1" data-w="1080" data-h="1080">1:1 Square</button>
+          <button class="btn btn-ratio" data-ratio="16:9" data-w="1920" data-h="1080">16:9 Landscape</button>
+          <button class="btn btn-ratio" data-ratio="custom">Custom</button>
+        </div>
+        <div class="zoom-group">
+          <button id="zoom-out" class="btn btn-hud-icon" title="Zoom out">−</button>
+          <button id="zoom-fit" class="btn btn-hud-pill" title="Fit to view"><span id="zoom-label" class="zoom-label">100%</span></button>
+          <button id="zoom-in" class="btn btn-hud-icon" title="Zoom in">+</button>
+        </div>
       </div>
 
-      <div class="topbar-group">
-        <button id="zoom-out" class="btn" title="Zoom out">−</button>
-        <span id="zoom-label" class="zoom-label">100%</span>
-        <button id="zoom-in" class="btn" title="Zoom in">+</button>
-        <button id="zoom-fit" class="btn" title="Fit to view">Fit</button>
-      </div>
-
-      <div class="topbar-group">
-        <button id="btn-undo" class="btn" title="Undo (Ctrl+Z)" disabled>↩ Undo</button>
-        <button id="btn-redo" class="btn" title="Redo (Ctrl+Y)" disabled>↪ Redo</button>
-      </div>
-
-      <div class="topbar-group">
-        <button id="btn-clear" class="btn btn-danger" title="Clear canvas">Clear</button>
-        <button id="btn-save" class="btn btn-primary" title="Save to server">Save</button>
+      <div class="topbar-group topbar-right">
+        <button id="btn-toggle-layers" class="btn btn-hud-pill" title="Toggle Layers Panel">
+          <span class="btn-icon">📑</span> Layers <span class="layer-count">0</span>
+        </button>
+        <button id="btn-clear" class="btn btn-danger btn-hud" title="Clear canvas">Clear</button>
+        <button id="btn-save" class="btn btn-primary btn-hud" title="Save to server">Save</button>
         <span id="save-status" class="save-status"></span>
-        <span id="export-badge" class="export-badge" hidden></span>
-        <button id="btn-export-json" class="btn" title="Download JSON manifest">Export JSON</button>
-        <button id="btn-export-png" class="btn" title="Download PNG">Export PNG</button>
-        <button id="btn-export-webm" class="btn" title="Record a 4-second animated WebM loop">Export Animated (WebM)</button>
-        <button id="btn-nip94" class="btn" title="Share selected media as a Nostr kind:1063 event">Share as Nostr Media</button>
-      </div>
-
-      <div class="topbar-group quick-palette">
-        <div class="qp-row">
-          <label class="qp-picker" title="Primary color">
-            <input type="color" id="primary-color-picker" value="#ffffff">
-          </label>
-          <div class="qp-swatches" id="qp-swatches">
-            <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="#ffffff"></button>
-            <button type="button" class="swatch" data-color="#000000" style="background:#000000" title="#000000"></button>
-            <button type="button" class="swatch" data-color="#7f7f7f" style="background:#7f7f7f" title="#7f7f7f"></button>
-            <button type="button" class="swatch" data-color="#c3c3c3" style="background:#c3c3c3" title="#c3c3c3"></button>
-            <button type="button" class="swatch" data-color="#880015" style="background:#880015" title="#880015"></button>
-            <button type="button" class="swatch" data-color="#ed1c24" style="background:#ed1c24" title="#ed1c24"></button>
-            <button type="button" class="swatch" data-color="#ff7f27" style="background:#ff7f27" title="#ff7f27"></button>
-            <button type="button" class="swatch" data-color="#fff200" style="background:#fff200" title="#fff200"></button>
-            <button type="button" class="swatch" data-color="#22b14c" style="background:#22b14c" title="#22b14c"></button>
-            <button type="button" class="swatch" data-color="#00a2e8" style="background:#00a2e8" title="#00a2e8"></button>
-            <button type="button" class="swatch" data-color="#3f48cc" style="background:#3f48cc" title="#3f48cc"></button>
-            <button type="button" class="swatch" data-color="#a349a4" style="background:#a349a4" title="#a349a4"></button>
-            <button type="button" class="swatch" data-color="#ff2a85" style="background:#ff2a85" title="#ff2a85"></button>
-            <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" title="#10b981"></button>
-            <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="#f59e0b"></button>
-            <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6" title="#3b82f6"></button>
-          </div>
-        </div>
-        <div class="qp-row">
-          <div class="qp-recent" id="qp-recent" hidden>
-            <span class="qp-recent-label">Recent</span>
-            <div class="qp-recent-swatches" id="qp-recent-swatches"></div>
-          </div>
-          <label class="qp-brush" title="Brush size">
-            Brush
-            <input type="range" id="brush-size" min="1" max="50" value="5">
-            <span id="brush-size-label" class="brush-size-label">5</span>
-          </label>
-          <label class="qp-opacity" title="Opacity">
-            Opacity
-            <input type="range" id="opacity" min="0" max="100" value="100">
-            <span id="opacity-label" class="opacity-label">100%</span>
-          </label>
-        </div>
+        <button id="btn-open-export" class="btn btn-export" title="Export &amp; Share Artwork">
+          Export <span class="dropdown-arrow">▾</span>
+        </button>
       </div>
     </header>
+
+    <div id="brush-toolbar" class="text-toolbar quick-palette-toolbar">
+      <div class="qp-row">
+        <label class="qp-picker" title="Primary color">
+          <input type="color" id="primary-color-picker" value="#ffffff">
+        </label>
+        <div class="qp-swatches" id="qp-swatches">
+          <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="#ffffff"></button>
+          <button type="button" class="swatch" data-color="#000000" style="background:#000000" title="#000000"></button>
+          <button type="button" class="swatch" data-color="#7f7f7f" style="background:#7f7f7f" title="#7f7f7f"></button>
+          <button type="button" class="swatch" data-color="#c3c3c3" style="background:#c3c3c3" title="#c3c3c3"></button>
+          <button type="button" class="swatch" data-color="#880015" style="background:#880015" title="#880015"></button>
+          <button type="button" class="swatch" data-color="#ed1c24" style="background:#ed1c24" title="#ed1c24"></button>
+          <button type="button" class="swatch" data-color="#ff7f27" style="background:#ff7f27" title="#ff7f27"></button>
+          <button type="button" class="swatch" data-color="#fff200" style="background:#fff200" title="#fff200"></button>
+          <button type="button" class="swatch" data-color="#22b14c" style="background:#22b14c" title="#22b14c"></button>
+          <button type="button" class="swatch" data-color="#00a2e8" style="background:#00a2e8" title="#00a2e8"></button>
+          <button type="button" class="swatch" data-color="#3f48cc" style="background:#3f48cc" title="#3f48cc"></button>
+          <button type="button" class="swatch" data-color="#a349a4" style="background:#a349a4" title="#a349a4"></button>
+          <button type="button" class="swatch" data-color="#ff2a85" style="background:#ff2a85" title="#ff2a85"></button>
+          <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" title="#10b981"></button>
+          <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="#f59e0b"></button>
+          <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6" title="#3b82f6"></button>
+        </div>
+      </div>
+      <div class="qp-row">
+        <div class="qp-recent" id="qp-recent" hidden>
+          <span class="qp-recent-label">Recent</span>
+          <div class="qp-recent-swatches" id="qp-recent-swatches"></div>
+        </div>
+        <label class="qp-brush" title="Brush size">
+          Brush
+          <input type="range" id="brush-size" min="1" max="50" value="5">
+          <span id="brush-size-label" class="brush-size-label">5</span>
+        </label>
+        <label class="qp-opacity" title="Opacity">
+          Opacity
+          <input type="range" id="opacity" min="0" max="100" value="100">
+          <span id="opacity-label" class="opacity-label">100%</span>
+        </label>
+      </div>
+    </div>
 
     <div id="text-toolbar" class="text-toolbar" hidden>
       <label>Font
@@ -173,6 +177,40 @@
       <button type="button" class="btn" id="vt-play" title="Play / Pause">Pause</button>
       <button type="button" class="btn" id="vt-mute" title="Toggle sound">Mute</button>
       <button type="button" class="btn" id="vt-replace" title="Replace the video source">Replace Video</button>
+    </div>
+
+    <div id="export-modal" class="modal-scrim" hidden>
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Export &amp; Share Artwork</h3>
+          <button type="button" class="close-btn" id="btn-close-export" title="Close export dialog">✕</button>
+        </div>
+        <div class="export-options-grid">
+          <button type="button" id="btn-export-png" class="export-tile">
+            <span class="tile-icon">📸</span>
+            <span class="tile-title">Download PNG</span>
+            <span class="tile-desc">Full-res image for saving or sharing</span>
+          </button>
+          <button type="button" id="btn-export-webm" class="export-tile">
+            <span class="tile-icon">🎬</span>
+            <span class="tile-title">Animated Loop (WebM)</span>
+            <span class="tile-desc">4s video capturing animations</span>
+          </button>
+          <button type="button" id="btn-nip94" class="export-tile">
+            <span class="tile-icon">⚡</span>
+            <span class="tile-title">Share as Nostr Media</span>
+            <span class="tile-desc">Publish Blossom / NIP-94 event</span>
+          </button>
+          <button type="button" id="btn-export-json" class="export-tile">
+            <span class="tile-icon">💾</span>
+            <span class="tile-title">Export Project JSON</span>
+            <span class="tile-desc">Portable editable manifest</span>
+          </button>
+        </div>
+        <div class="modal-status-bar">
+          <span id="export-badge" class="export-badge" hidden></span>
+        </div>
+      </div>
     </div>
 
     <div id="nip94-modal" class="nip94-modal" hidden>
