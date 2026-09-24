@@ -58,7 +58,7 @@
 
       <div class="topbar-group topbar-right">
         <button id="btn-toggle-layers" class="btn btn-hud-pill" title="Toggle Layers Panel">
-          <span class="btn-icon">📑</span> Layers <span class="layer-count">0</span>
+          <span class="btn-icon">📑</span> Layers <span id="layer-count" class="layer-count">0</span>
         </button>
         <button id="btn-clear" class="btn btn-danger btn-hud" title="Clear canvas">Clear</button>
         <button id="btn-save" class="btn btn-primary btn-hud" title="Save to server">Save</button>
@@ -321,16 +321,20 @@
         </div>
         <div class="drop-hint" id="drop-hint">Drop an image or GIF anywhere</div>
       </section>
-
-      <aside class="layers-panel" id="layers-panel">
-        <div class="layers-panel-head">
-          <h2>Layers</h2>
-          <span id="layer-count" class="layer-count">0</span>
-        </div>
-        <ul id="layer-list" class="layer-list"></ul>
-        <p class="layers-empty" id="layers-empty">No layers yet. Add text, shapes, or images.</p>
-      </aside>
     </div>
+
+    <div id="layers-scrim" class="layers-scrim" hidden></div>
+    <aside class="layers-panel" id="layers-panel">
+      <div class="layers-panel-head">
+        <div class="layers-head-title">
+          <h2>Layers</h2>
+          <span class="layer-count" id="layer-count-drawer">0</span>
+        </div>
+        <button type="button" class="close-btn" id="btn-close-layers" title="Close layers panel">✕</button>
+      </div>
+      <ul id="layer-list" class="layer-list"></ul>
+      <p class="layers-empty" id="layers-empty">No layers yet. Add text, shapes, or images.</p>
+    </aside>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/konva@9.3.18/konva.min.js"></script>

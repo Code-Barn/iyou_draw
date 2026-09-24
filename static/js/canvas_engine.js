@@ -112,6 +112,10 @@
   var workspace = document.getElementById("workspace");
   var layerList = document.getElementById("layer-list");
   var layerCount = document.getElementById("layer-count");
+  var layerCountDrawer = document.getElementById("layer-count-drawer");
+  var layersPanel = document.getElementById("layers-panel");
+  var layersScrim = document.getElementById("layers-scrim");
+  var btnCloseLayers = document.getElementById("btn-close-layers");
   var layersEmpty = document.getElementById("layers-empty");
   var titleInput = document.getElementById("project-title");
   var saveStatus = document.getElementById("save-status");
@@ -542,6 +546,7 @@
   function renderLayers() {
     layerList.innerHTML = "";
     if (layerCount) layerCount.textContent = layers.length;
+    if (layerCountDrawer) layerCountDrawer.textContent = layers.length;
     document.querySelectorAll(".layer-count").forEach(function (el) {
       el.textContent = layers.length;
     });
@@ -1374,7 +1379,10 @@
     var open = show === undefined ? shapesPanel.hidden : !show;
     shapesPanel.hidden = !open;
     if (toolShapes) toolShapes.classList.toggle("active", open);
-    if (open && babaPanel && !babaPanel.hidden) toggleBabaPanel(false);
+    if (open) {
+      if (babaPanel && !babaPanel.hidden) toggleBabaPanel(false);
+      toggleLayersPanel(false);
+    }
   }
 
   function toggleBabaPanel(show) {
@@ -1384,9 +1392,29 @@
     if (toolStickers) toolStickers.classList.toggle("active", open);
     if (open) {
       if (shapesPanel && !shapesPanel.hidden) toggleShapesPanel(false);
+      toggleLayersPanel(false);
       loadBabaCatalog();
       loadBabaVault();
     }
+  }
+
+  function toggleLayersPanel(show) {
+    if (!layersPanel) return;
+    var isCurrentlyOpen = layersPanel.classList.contains("open");
+    var open = show === undefined ? !isCurrentlyOpen : !!show;
+    layersPanel.classList.toggle("open", open);
+    if (layersScrim) {
+      layersScrim.classList.toggle("open", open);
+      layersScrim.hidden = !open;
+    }
+    if (btnToggleLayers) {
+      btnToggleLayers.classList.toggle("active", open);
+    }
+    if (open) {
+      if (shapesPanel && !shapesPanel.hidden) toggleShapesPanel(false);
+      if (babaPanel && !babaPanel.hidden) toggleBabaPanel(false);
+    }
+    setTimeout(fitStage, 50);
   }
 
   var babaCatalogLoaded = false;
@@ -3436,9 +3464,30 @@
   }
 
   if (btnToggleLayers) {
-    btnToggleLayers.addEventListener("click", function () {
-      var panel = document.getElementById("layers-panel");
-      if (panel) panel.classList.toggle("open");
+    btnToggleLayers.addEventListener("click", function (e) {
+      e.stopPropagation();
+      toggleLayersPanel();
+    });
+  }
+
+  if (btnCloseLayers) {
+    btnCloseLayers.addEventListener("click", function (e) {
+      e.stopPropagation();
+      toggleLayersPanel(false);
+    });
+  }
+
+  if (layersScrim) {
+    layersScrim.addEventListener("click", function () {
+      toggleLayersPanel(false);
+    });
+  }
+
+  if (layersPanel) {
+    document.addEventListener("click", function (e) {
+      if (!layersPanel.classList.contains("open")) return;
+      if (e.target === btnToggleLayers || (btnToggleLayers && btnToggleLayers.contains(e.target))) return;
+      if (!layersPanel.contains(e.target)) toggleLayersPanel(false);
     });
   }
 
@@ -3721,6 +3770,18 @@
       }
       if (nip94Modal && !nip94Modal.hidden) {
         closeNip94Modal();
+        return;
+      }
+      if (layersPanel && layersPanel.classList.contains("open")) {
+        toggleLayersPanel(false);
+        return;
+      }
+      if (babaPanel && !babaPanel.hidden) {
+        toggleBabaPanel(false);
+        return;
+      }
+      if (shapesPanel && !shapesPanel.hidden) {
+        toggleShapesPanel(false);
         return;
       }
     }
