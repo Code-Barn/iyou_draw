@@ -1,7 +1,8 @@
+import base64
 import json
 
-from django.http import HttpResponseBadRequest, JsonResponse
-from django.shortcuts import get_object_or_404, render
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
 from .models import CanvasProject
@@ -89,4 +90,27 @@ def stickers_catalog(request):
         return JsonResponse(data)
     except Exception:
         return JsonResponse({"error": "Failed to read stickers manifest"}, status=500)
+
+
+def project_preview_image(request, pk):
+    project = get_object_or_404(CanvasProject, pk=pk)
+    if project.thumbnail and project.thumbnail.startswith("data:image/"):
+        try:
+            header, encoded = project.thumbnail.split(",", 1)
+            image_bytes = base64.b64decode(encoded, validate=True)
+            if not image_bytes:
+                raise ValueError("Empty image data")
+            content_type = "image/png"
+            if "image/jpeg" in header or "image/jpg" in header:
+                content_type = "image/jpeg"
+            elif "image/webp" in header:
+                content_type = "image/webp"
+            response = HttpResponse(image_bytes, content_type=content_type)
+            response["Cache-Control"] = "public, max-age=86400"
+            return response
+        except Exception:
+            pass
+
+    return redirect("/static/img/logo.png")
+
 

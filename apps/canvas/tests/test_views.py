@@ -165,3 +165,85 @@ class StickersCatalogTests(TestCase):
         self.assertContains(response, 'id="baba-catalog-grid"')
         self.assertContains(response, 'id="baba-vault-grid"')
 
+
+class ProjectPreviewTests(TestCase):
+    SAMPLE_PNG_DATA_URL = (
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    )
+    SAMPLE_JPEG_DATA_URL = (
+        "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="
+    )
+
+    def test_preview_returns_image_bytes(self):
+        project = CanvasProject.objects.create(
+            title="Artwork with Thumbnail",
+            thumbnail=self.SAMPLE_PNG_DATA_URL,
+            manifest_data=VALID_MANIFEST,
+        )
+        response = self.client.get(reverse("canvas:project_preview", args=[project.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/png")
+        self.assertEqual(response["Cache-Control"], "public, max-age=86400")
+        self.assertGreater(len(response.content), 0)
+
+    def test_preview_handles_jpeg_data_url(self):
+        project = CanvasProject.objects.create(
+            title="JPEG Artwork",
+            thumbnail=self.SAMPLE_JPEG_DATA_URL,
+            manifest_data=VALID_MANIFEST,
+        )
+        response = self.client.get(reverse("canvas:project_preview", args=[project.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        self.assertEqual(response["Cache-Control"], "public, max-age=86400")
+        self.assertGreater(len(response.content), 0)
+
+    def test_preview_redirects_fallback_when_no_thumbnail(self):
+        project = CanvasProject.objects.create(
+            title="Artwork without Thumbnail",
+            thumbnail="",
+            manifest_data=VALID_MANIFEST,
+        )
+        response = self.client.get(reverse("canvas:project_preview", args=[project.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/static/img/logo.png")
+
+    def test_preview_redirects_fallback_when_invalid_thumbnail(self):
+        project = CanvasProject.objects.create(
+            title="Corrupted Thumbnail",
+            thumbnail="data:image/png;base64,invalid-base-64-content!!!!",
+            manifest_data=VALID_MANIFEST,
+        )
+        response = self.client.get(reverse("canvas:project_preview", args=[project.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/static/img/logo.png")
+
+    def test_preview_404_for_missing_project(self):
+        response = self.client.get(reverse("canvas:project_preview", args=[99999]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_studio_renders_open_graph_and_twitter_tags_for_project(self):
+        project = CanvasProject.objects.create(
+            title="Cosmic Drift",
+            width=1080,
+            height=1920,
+            thumbnail=self.SAMPLE_PNG_DATA_URL,
+            manifest_data=VALID_MANIFEST,
+        )
+        response = self.client.get(reverse("canvas:studio_project", args=[project.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<meta property="og:type" content="article">')
+        self.assertContains(response, '<meta property="og:title" content="Cosmic Drift — iyou_draw">')
+        preview_url = reverse("canvas:project_preview", args=[project.pk])
+        self.assertContains(response, preview_url)
+        self.assertContains(response, '<meta name="twitter:card" content="summary_large_image">')
+        self.assertContains(response, '<button type="button" id="btn-share-link"')
+
+    def test_studio_renders_fallback_meta_tags_when_unsaved(self):
+        response = self.client.get(reverse("canvas:studio"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<meta property="og:title" content="iyou_draw — Multi-Layer Canvas & Animation Studio">')
+        self.assertContains(response, 'logo.png')
+        self.assertContains(response, '<button type="button" id="btn-share-link"')
+
+

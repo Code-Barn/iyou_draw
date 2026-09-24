@@ -176,6 +176,7 @@
   var exportModal = document.getElementById("export-modal");
   var btnOpenExport = document.getElementById("btn-open-export");
   var btnCloseExport = document.getElementById("btn-close-export");
+  var btnShareLink = document.getElementById("btn-share-link");
   var btnToggleLayers = document.getElementById("btn-toggle-layers");
   var aspectSelect = document.getElementById("aspect-select");
   var btnNip94 = document.getElementById("btn-nip94");
@@ -2677,10 +2678,52 @@
     return m ? m[1] : "";
   }
 
+  function generateThumbnailDataUrl(maxDim) {
+    maxDim = maxDim || 640;
+    var savedScale = stage.scale();
+    var savedPos = stage.position();
+    var savedW = stage.width();
+    var savedH = stage.height();
+    var prevTransVis = transformer ? transformer.visible() : false;
+    try {
+      if (transformer) transformer.visible(false);
+      stage.scale({ x: 1, y: 1 });
+      stage.position({ x: 0, y: 0 });
+      stage.width(canvasW);
+      stage.height(canvasH);
+
+      var ratio = 1;
+      var larger = Math.max(canvasW, canvasH);
+      if (larger > maxDim) {
+        ratio = maxDim / larger;
+      }
+
+      var snapCanvas = layer.toCanvas({
+        pixelRatio: ratio,
+        x: 0,
+        y: 0,
+        width: canvasW,
+        height: canvasH,
+      });
+      return snapCanvas.toDataURL("image/png");
+    } catch (e) {
+      console.warn("Failed to generate thumbnail:", e);
+      return "";
+    } finally {
+      if (transformer) transformer.visible(prevTransVis);
+      stage.scale(savedScale);
+      stage.position(savedPos);
+      stage.width(savedW);
+      stage.height(savedH);
+      layer.batchDraw();
+    }
+  }
+
   function saveProject() {
     projectTitle = titleInput.value.trim() || "Untitled Collage";
-    pendingBlossomReady(8000).then(function () {
+    return pendingBlossomReady(8000).then(function () {
       var manifest = buildManifest();
+      var thumb = generateThumbnailDataUrl(640);
       var payload = {
         id: projectId,
         title: projectTitle,
@@ -2688,10 +2731,11 @@
         height: canvasH,
         aspect_ratio: aspectRatio,
         manifest_data: manifest,
+        thumbnail: thumb,
       };
 
       saveStatus.textContent = "saving…";
-      fetch("/canvas/api/projects/save/", {
+      return fetch("/canvas/api/projects/save/", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -2707,10 +2751,16 @@
           projectId = data.project_id;
           saveStatus.textContent = "✓ saved";
           setTimeout(function () { saveStatus.textContent = ""; }, 2000);
+          var targetPath = "/canvas/studio/" + data.project_id + "/";
+          if (window.location.pathname !== targetPath) {
+            window.history.replaceState({ projectId: data.project_id }, "", targetPath);
+          }
+          return data;
         })
-        .catch(function () {
+        .catch(function (err) {
           saveStatus.textContent = "✕ error";
           setTimeout(function () { saveStatus.textContent = ""; }, 2000);
+          throw err;
         });
     });
   }
@@ -3487,6 +3537,77 @@
   document.getElementById("btn-export-json").addEventListener("click", exportJson);
   document.getElementById("btn-export-png").addEventListener("click", exportPng);
   document.getElementById("btn-export-webm").addEventListener("click", exportAnimatedLoop);
+
+  function copyShareLinkToClipboard(url) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        showExportBadge("Share link copied to clipboard!");
+        setTimeout(hideExportBadge, 4000);
+      }).catch(function () {
+        fallbackCopyShareLink(url);
+      });
+    } else {
+      fallbackCopyShareLink(url);
+    }
+  }
+
+  function fallbackCopyShareLink(url) {
+    var ta = document.createElement("textarea");
+    ta.value = url;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showExportBadge("Share link copied to clipboard!");
+      setTimeout(hideExportBadge, 4000);
+    } catch (err) {
+      showExportBadge("Failed to copy link", true);
+      setTimeout(hideExportBadge, 4000);
+    } finally {
+      document.body.removeChild(ta);
+    }
+  }
+
+  function handleShareLink() {
+    var proceedShare = function (id) {
+      var shareUrl = window.location.origin + "/canvas/studio/" + id + "/";
+      if (navigator.share) {
+        navigator.share({
+          title: (titleInput && titleInput.value.trim()) || "Collage",
+          text: "Check out my collage on iyou_draw!",
+          url: shareUrl,
+        }).then(function () {
+          showExportBadge("Artwork shared!");
+          setTimeout(hideExportBadge, 4000);
+        }).catch(function (err) {
+          if (err && err.name !== "AbortError") {
+            copyShareLinkToClipboard(shareUrl);
+          }
+        });
+      } else {
+        copyShareLinkToClipboard(shareUrl);
+      }
+    };
+
+    if (!projectId) {
+      showExportBadge("Saving project to generate share link…");
+      saveProject().then(function (data) {
+        if (data && data.project_id) {
+          proceedShare(data.project_id);
+        }
+      }).catch(function () {
+        showExportBadge("Save failed; unable to share", true);
+        setTimeout(hideExportBadge, 4000);
+      });
+    } else {
+      saveProject().catch(function () {});
+      proceedShare(projectId);
+    }
+  }
+
+  if (btnShareLink) btnShareLink.addEventListener("click", handleShareLink);
 
   function openExportModal() {
     if (exportModal) exportModal.hidden = false;

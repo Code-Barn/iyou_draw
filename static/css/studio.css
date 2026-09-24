@@ -1187,6 +1187,17 @@ body.home {
   transform: translateY(-1px);
 }
 
+.export-tile.share-tile {
+  grid-column: 1 / -1;
+  background: rgba(192, 38, 211, 0.08);
+  border-color: rgba(192, 38, 211, 0.3);
+}
+
+.export-tile.share-tile:hover {
+  background: rgba(192, 38, 211, 0.16);
+  border-color: #c026d3;
+}
+
 .export-tile .tile-icon {
   font-size: 22px;
   margin-bottom: 4px;

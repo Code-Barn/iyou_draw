@@ -11,6 +11,25 @@
   <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
   <link rel="manifest" href="{% static 'manifest.json' %}">
   <meta name="theme-color" content="#c026d3">
+  {% if project %}
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="iyou_draw">
+    <meta property="og:title" content="{{ project.title }} — iyou_draw">
+    <meta property="og:description" content="Multi-layer collage created with iyou_draw. Click to view or remix.">
+    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% url 'canvas:project_preview' project.pk %}">
+    <meta property="og:image:width" content="{{ project.width }}">
+    <meta property="og:image:height" content="{{ project.height }}">
+    <meta property="og:url" content="{{ request.build_absolute_uri }}">
+
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ project.title }} — iyou_draw">
+    <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% url 'canvas:project_preview' project.pk %}">
+  {% else %}
+    <meta property="og:site_name" content="iyou_draw">
+    <meta property="og:title" content="iyou_draw — Multi-Layer Canvas & Animation Studio">
+    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/logo.png' %}">
+    <meta name="twitter:card" content="summary_large_image">
+  {% endif %}
   <link rel="stylesheet" href="{% static 'css/studio.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
   {% include "includes/_tailwind_safe_init.html" %}
@@ -148,6 +167,11 @@
             <span class="tile-icon">💾</span>
             <span class="tile-title">Export Project JSON</span>
             <span class="tile-desc">Portable editable manifest</span>
+          </button>
+          <button type="button" id="btn-share-link" class="export-tile share-tile">
+            <span class="tile-icon">🔗</span>
+            <span class="tile-title">Copy Share Link</span>
+            <span class="tile-desc">Rich preview link for Facebook, X, and chats</span>
           </button>
         </div>
         <div class="modal-status-bar">
