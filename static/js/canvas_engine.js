@@ -293,7 +293,9 @@
   }
 
   function stagePointer() {
-    return stage.getPointerPosition() || { x: canvasW / 2, y: canvasH / 2 };
+    var pos = stage.getPointerPosition();
+    if (!pos) return { x: canvasW / 2, y: canvasH / 2 };
+    return stage.getAbsoluteTransform().copy().invert().point(pos);
   }
 
   function setRatioButtons() {
@@ -1224,23 +1226,41 @@
   }
 
   function samplePixelAt(x, y) {
-    var pr = 1;
-    try { pr = stage.pixelRatio() || 1; } catch (e) {}
-    var canvas = layerNativeCanvas();
-    if (!canvas) return null;
-    var ctx = canvas.getContext("2d");
-    var px = clamp(Math.round(x * pr), 0, canvas.width - 1);
-    var py = clamp(Math.round(y * pr), 0, canvas.height - 1);
-    var d = ctx.getImageData(px, py, 1, 1).data;
-    if (d[3] < 255) {
-      var a = d[3] / 255;
-      return rgbToHex(
-        d[0] * a + 255 * (1 - a),
-        d[1] * a + 255 * (1 - a),
-        d[2] * a + 255 * (1 - a)
-      );
+    try {
+      var savedScale = stage.scale();
+      var savedPos = stage.position();
+      var prevTransVis = transformer ? transformer.visible() : false;
+      try {
+        if (transformer) transformer.visible(false);
+        stage.scale({ x: 1, y: 1 });
+        stage.position({ x: 0, y: 0 });
+        var snapCanvas = layer.toCanvas({
+          pixelRatio: 1,
+          x: x,
+          y: y,
+          width: 1,
+          height: 1,
+        });
+        var ctx = snapCanvas.getContext("2d", { willReadFrequently: true });
+        var d = ctx.getImageData(0, 0, 1, 1).data;
+        if (d[3] < 255) {
+          var a = d[3] / 255;
+          return rgbToHex(
+            d[0] * a + 255 * (1 - a),
+            d[1] * a + 255 * (1 - a),
+            d[2] * a + 255 * (1 - a)
+          );
+        }
+        return rgbToHex(d[0], d[1], d[2]);
+      } finally {
+        if (transformer) transformer.visible(prevTransVis);
+        stage.scale(savedScale);
+        stage.position(savedPos);
+        layer.batchDraw();
+      }
+    } catch (e) {
+      return null;
     }
-    return rgbToHex(d[0], d[1], d[2]);
   }
 
   function applyPickedColor(color) {
@@ -1317,78 +1337,133 @@
     }
   }
 
+  function captureCleanSceneImageData() {
+    var savedScale = stage.scale();
+    var savedPos = stage.position();
+    var prevTransVis = transformer ? transformer.visible() : false;
+    try {
+      if (transformer) transformer.visible(false);
+      stage.scale({ x: 1, y: 1 });
+      stage.position({ x: 0, y: 0 });
+      var snapCanvas = layer.toCanvas({
+        pixelRatio: 1,
+        x: 0,
+        y: 0,
+        width: canvasW,
+        height: canvasH,
+      });
+      var ctx = snapCanvas.getContext("2d", { willReadFrequently: true });
+      return ctx.getImageData(0, 0, canvasW, canvasH);
+    } finally {
+      if (transformer) transformer.visible(prevTransVis);
+      stage.scale(savedScale);
+      stage.position(savedPos);
+      layer.batchDraw();
+    }
+  }
+
   function floodFillImage(src, sx, sy) {
     var w = src.width;
     var h = src.height;
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) return null;
+
     var data = src.data;
     var o0 = (sy * w + sx) * 4;
     var tr = data[o0], tg = data[o0 + 1], tb = data[o0 + 2], ta = data[o0 + 3];
+
     var fillRgb = hexToRgb(activeColor);
     if (!fillRgb) return null;
-    var TOL = 10;
-    var total = w * h;
-    var visited = new Uint8Array(total);
-    var stack = new Int32Array(total);
-    var sp = 0;
-    var outData = new Uint8ClampedArray(data.length);
-    var touchesEdge = (sx === 0 || sy === 0 || sx === w - 1 || sy === h - 1);
-    stack[sp++] = sy * w + sx;
-    visited[sy * w + sx] = 1;
     var fr = fillRgb[0], fg = fillRgb[1], fb = fillRgb[2];
 
-    while (sp > 0) {
-      var idx = stack[--sp];
-      var px = idx % w;
-      var py = (idx / w) | 0;
-      var o = idx * 4;
-      outData[o] = fr;
-      outData[o + 1] = fg;
-      outData[o + 2] = fb;
-      outData[o + 3] = 255;
-      if (px === 0 || py === 0 || px === w - 1 || py === h - 1) touchesEdge = true;
-      var ni = idx - 1;
-      if (px > 0 && !visited[ni]) {
-        visited[ni] = 1;
-        var oi = ni * 4;
-        var dr = data[oi] - tr; if (dr < 0) dr = -dr;
-        var dg = data[oi + 1] - tg; if (dg < 0) dg = -dg;
-        var db = data[oi + 2] - tb; if (db < 0) db = -db;
-        var da = data[oi + 3] - ta; if (da < 0) da = -da;
-        if (dr <= TOL && dg <= TOL && db <= TOL && da <= TOL) stack[sp++] = ni;
+    if (Math.abs(tr - fr) <= 3 && Math.abs(tg - fg) <= 3 && Math.abs(tb - fb) <= 3 && Math.abs(ta - 255) <= 3) {
+      return null;
+    }
+
+    var TOL = 24;
+    var total = w * h;
+    var visited = new Uint8Array(total);
+    var outData = new Uint8ClampedArray(data.length);
+
+    function match(offset) {
+      var dr = data[offset] - tr; if (dr < 0) dr = -dr;
+      var dg = data[offset + 1] - tg; if (dg < 0) dg = -dg;
+      var db = data[offset + 2] - tb; if (db < 0) db = -db;
+      var da = data[offset + 3] - ta; if (da < 0) da = -da;
+      return dr <= TOL && dg <= TOL && db <= TOL && da <= TOL;
+    }
+
+    var stackX = [sx];
+    var stackY = [sy];
+
+    while (stackX.length > 0) {
+      var x = stackX.pop();
+      var y = stackY.pop();
+      var idx = y * w + x;
+
+      if (visited[idx]) continue;
+      var off = idx * 4;
+      if (!match(off)) continue;
+
+      var lx = x;
+      while (lx > 0) {
+        var nIdx = y * w + (lx - 1);
+        if (visited[nIdx] || !match(nIdx * 4)) break;
+        lx--;
       }
-      ni = idx + 1;
-      if (px < w - 1 && !visited[ni]) {
-        visited[ni] = 1;
-        oi = ni * 4;
-        dr = data[oi] - tr; if (dr < 0) dr = -dr;
-        dg = data[oi + 1] - tg; if (dg < 0) dg = -dg;
-        db = data[oi + 2] - tb; if (db < 0) db = -db;
-        da = data[oi + 3] - ta; if (da < 0) da = -da;
-        if (dr <= TOL && dg <= TOL && db <= TOL && da <= TOL) stack[sp++] = ni;
+
+      var rx = x;
+      while (rx < w - 1) {
+        var nIdx = y * w + (rx + 1);
+        if (visited[nIdx] || !match(nIdx * 4)) break;
+        rx++;
       }
-      ni = idx - w;
-      if (py > 0 && !visited[ni]) {
-        visited[ni] = 1;
-        oi = ni * 4;
-        dr = data[oi] - tr; if (dr < 0) dr = -dr;
-        dg = data[oi + 1] - tg; if (dg < 0) dg = -dg;
-        db = data[oi + 2] - tb; if (db < 0) db = -db;
-        da = data[oi + 3] - ta; if (da < 0) da = -da;
-        if (dr <= TOL && dg <= TOL && db <= TOL && da <= TOL) stack[sp++] = ni;
+
+      for (var i = lx; i <= rx; i++) {
+        var pIdx = y * w + i;
+        visited[pIdx] = 1;
+        var pOff = pIdx * 4;
+        outData[pOff] = fr;
+        outData[pOff + 1] = fg;
+        outData[pOff + 2] = fb;
+        outData[pOff + 3] = 255;
       }
-      ni = idx + w;
-      if (py < h - 1 && !visited[ni]) {
-        visited[ni] = 1;
-        oi = ni * 4;
-        dr = data[oi] - tr; if (dr < 0) dr = -dr;
-        dg = data[oi + 1] - tg; if (dg < 0) dg = -dg;
-        db = data[oi + 2] - tb; if (db < 0) db = -db;
-        da = data[oi + 3] - ta; if (da < 0) da = -da;
-        if (dr <= TOL && dg <= TOL && db <= TOL && da <= TOL) stack[sp++] = ni;
+
+      if (y > 0) {
+        var inSpanAbove = false;
+        var rowAbove = (y - 1) * w;
+        for (var i = lx; i <= rx; i++) {
+          var aIdx = rowAbove + i;
+          if (!visited[aIdx] && match(aIdx * 4)) {
+            if (!inSpanAbove) {
+              stackX.push(i);
+              stackY.push(y - 1);
+              inSpanAbove = true;
+            }
+          } else {
+            inSpanAbove = false;
+          }
+        }
+      }
+
+      if (y < h - 1) {
+        var inSpanBelow = false;
+        var rowBelow = (y + 1) * w;
+        for (var i = lx; i <= rx; i++) {
+          var bIdx = rowBelow + i;
+          if (!visited[bIdx] && match(bIdx * 4)) {
+            if (!inSpanBelow) {
+              stackX.push(i);
+              stackY.push(y + 1);
+              inSpanBelow = true;
+            }
+          } else {
+            inSpanBelow = false;
+          }
+        }
       }
     }
 
-    return { imageData: new ImageData(outData, w, h), touchesEdge: touchesEdge };
+    return { imageData: new ImageData(outData, w, h), width: w, height: h };
   }
 
   function addBucketFillLayer(filled) {
@@ -1430,40 +1505,26 @@
   function rasterBucketFill(x, y) {
     var src;
     try {
-      var nativeCanvas = layerNativeCanvas();
-      if (!nativeCanvas) throw new Error("no canvas");
-      var tmp = document.createElement("canvas");
-      tmp.width = canvasW;
-      tmp.height = canvasH;
-      var tctx = tmp.getContext("2d", { willReadFrequently: true });
-      tctx.drawImage(nativeCanvas, 0, 0, canvasW, canvasH);
-      src = tctx.getImageData(0, 0, canvasW, canvasH);
+      src = captureCleanSceneImageData();
+      if (!src) throw new Error("no canvas");
     } catch (err) {
-      setBackground(activeColor);
-      pushHistory();
+      console.error("Bucket fill raster capture failed:", err);
       return;
     }
     var filled = floodFillImage(src, x, y);
-    if (!filled) {
-      setBackground(activeColor);
-      pushHistory();
-      return;
-    }
-    if (filled.touchesEdge) {
-      setBackground(activeColor);
-    } else {
-      addBucketFillLayer(filled);
-    }
+    if (!filled) return;
+    addBucketFillLayer(filled);
     pushHistory();
   }
 
   function handleBucketClick() {
+    var rawPos = stage.getPointerPosition();
     var pos = stagePointer();
     var x = Math.round(pos.x);
     var y = Math.round(pos.y);
     if (x < 0 || y < 0 || x >= canvasW || y >= canvasH) return;
 
-    var shape = stage.getIntersection(pos);
+    var shape = rawPos ? stage.getIntersection(rawPos) : null;
     var id = shape && shape !== transformer ? nodeIdFor(shape) : null;
     var entry = id && layerMap.get(id);
 
@@ -1495,7 +1556,8 @@
       return;
     }
     if (tool !== "select") return;
-    var shape = stage.getIntersection(stagePointer());
+    var rawPos = stage.getPointerPosition();
+    var shape = rawPos ? stage.getIntersection(rawPos) : null;
     if (shape && shape !== transformer) {
       var id = nodeIdFor(shape);
       if (id) selectNode(id);
@@ -1506,7 +1568,8 @@
 
   function onStageDblClick() {
     if (tool !== "select") return;
-    var shape = stage.getIntersection(stagePointer());
+    var rawPos = stage.getPointerPosition();
+    var shape = rawPos ? stage.getIntersection(rawPos) : null;
     if (shape && shape.getType && shape.className === "Text") {
       var id = nodeIdFor(shape);
       var entry = id && layerMap.get(id);
@@ -2559,19 +2622,31 @@
 
   // ---------- events ----------
 
-  stage.on("mousedown", function (e) {
+  stage.on("pointerdown", function (e) {
     if (tool === "brush" || tool === "eraser") {
-      e.evt.preventDefault();
+      if (e.evt && e.evt.preventDefault) e.evt.preventDefault();
       startDraw();
     }
   });
 
-  stage.on("mousemove", function () {
+  stage.on("pointermove", function () {
     if (tool === "brush" || tool === "eraser") moveDraw();
   });
 
-  stage.on("mouseup", function () {
+  stage.on("pointerup", function () {
     if (tool === "brush" || tool === "eraser") endDraw();
+  });
+
+  window.addEventListener("pointerup", function () {
+    if (drawing) endDraw();
+  });
+
+  window.addEventListener("pointercancel", function () {
+    if (drawing) endDraw();
+  });
+
+  window.addEventListener("mouseup", function () {
+    if (drawing) endDraw();
   });
 
   stage.on("click", onStageClick);

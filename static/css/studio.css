@@ -564,6 +564,7 @@ html, body {
 }
 
 .canvas-host {
+  touch-action: none;
   /* checkerboard background shows true transparency */
   background-image:
     linear-gradient(45deg, #2a2f3a 25%, transparent 25%),
