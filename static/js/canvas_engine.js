@@ -251,13 +251,22 @@
     return workspace.getBoundingClientRect();
   }
 
+  function updateStageDimensions(scale) {
+    var scaledW = Math.round(canvasW * scale);
+    var scaledH = Math.round(canvasH * scale);
+    host.style.width = scaledW + "px";
+    host.style.height = scaledH + "px";
+    stage.width(scaledW);
+    stage.height(scaledH);
+    stage.scale({ x: scale, y: scale });
+    stage.position({ x: 0, y: 0 });
+    stage.batchDraw();
+    updateZoomLabel();
+  }
+
   function applyCanvasSize(w, h) {
     canvasW = w;
     canvasH = h;
-    stage.width(w);
-    stage.height(h);
-    host.style.width = w + "px";
-    host.style.height = h + "px";
     if (backgroundNode) {
       backgroundNode.width(w);
       backgroundNode.height(h);
@@ -268,32 +277,42 @@
 
   function fitStage() {
     var ws = workspaceRect();
-    var pad = 32;
+    var pad = 96;
     var scale = clamp(
       Math.min((ws.width - pad) / canvasW, (ws.height - pad) / canvasH),
       0.05,
       3
     );
-    stage.scale({ x: scale, y: scale });
-    var hr = hostRect();
-    stage.position({
-      x: (hr.width - canvasW * scale) / 2,
-      y: (hr.height - canvasH * scale) / 2,
-    });
-    updateZoomLabel();
+    updateStageDimensions(scale);
+    workspace.scrollLeft = (workspace.scrollWidth - workspace.clientWidth) / 2;
+    workspace.scrollTop = (workspace.scrollHeight - workspace.clientHeight) / 2;
   }
 
   function zoomBy(factor, point) {
     var oldScale = stage.scaleX();
     var newScale = clamp(oldScale * factor, 0.05, 8);
-    var scaleBy = newScale / oldScale;
-    var p = point || { x: hostRect().width / 2, y: hostRect().height / 2 };
-    stage.scale({ x: newScale, y: newScale });
-    stage.position({
-      x: p.x - (p.x - stage.x()) * scaleBy,
-      y: p.y - (p.y - stage.y()) * scaleBy,
-    });
-    updateZoomLabel();
+    if (Math.abs(newScale - oldScale) < 0.0001) return;
+
+    if (point) {
+      var clientX = point.clientX !== undefined ? point.clientX : (hostRect().left + (point.x || 0));
+      var clientY = point.clientY !== undefined ? point.clientY : (hostRect().top + (point.y || 0));
+
+      var hr = hostRect();
+      var hostRelX = (clientX - hr.left) / oldScale;
+      var hostRelY = (clientY - hr.top) / oldScale;
+
+      updateStageDimensions(newScale);
+
+      var hrNew = hostRect();
+      var newTargetScreenX = hrNew.left + hostRelX * newScale;
+      var newTargetScreenY = hrNew.top + hostRelY * newScale;
+      workspace.scrollLeft += Math.round(newTargetScreenX - clientX);
+      workspace.scrollTop += Math.round(newTargetScreenY - clientY);
+    } else {
+      updateStageDimensions(newScale);
+      workspace.scrollLeft = (workspace.scrollWidth - workspace.clientWidth) / 2;
+      workspace.scrollTop = (workspace.scrollHeight - workspace.clientHeight) / 2;
+    }
   }
 
   function updateZoomLabel() {
@@ -595,8 +614,8 @@
     var pos = node.getAbsolutePosition();
     var scale = stage.scaleX();
     var hr = hostRect();
-    var screenX = hr.left + stage.x() + pos.x * scale;
-    var screenY = hr.top + stage.y() + pos.y * scale;
+    var screenX = hr.left + pos.x;
+    var screenY = hr.top + pos.y;
     var textW = node.width() || node.getClientRect().width || 200;
 
     var textarea = document.createElement("textarea");
@@ -1578,11 +1597,15 @@
     try {
       var savedScale = stage.scale();
       var savedPos = stage.position();
+      var savedW = stage.width();
+      var savedH = stage.height();
       var prevTransVis = transformer ? transformer.visible() : false;
       try {
         if (transformer) transformer.visible(false);
         stage.scale({ x: 1, y: 1 });
         stage.position({ x: 0, y: 0 });
+        stage.width(canvasW);
+        stage.height(canvasH);
         var snapCanvas = layer.toCanvas({
           pixelRatio: 1,
           x: x,
@@ -1605,6 +1628,8 @@
         if (transformer) transformer.visible(prevTransVis);
         stage.scale(savedScale);
         stage.position(savedPos);
+        stage.width(savedW);
+        stage.height(savedH);
         layer.batchDraw();
       }
     } catch (e) {
@@ -1689,11 +1714,15 @@
   function captureCleanSceneImageData() {
     var savedScale = stage.scale();
     var savedPos = stage.position();
+    var savedW = stage.width();
+    var savedH = stage.height();
     var prevTransVis = transformer ? transformer.visible() : false;
     try {
       if (transformer) transformer.visible(false);
       stage.scale({ x: 1, y: 1 });
       stage.position({ x: 0, y: 0 });
+      stage.width(canvasW);
+      stage.height(canvasH);
       var snapCanvas = layer.toCanvas({
         pixelRatio: 1,
         x: 0,
@@ -1707,15 +1736,32 @@
       if (transformer) transformer.visible(prevTransVis);
       stage.scale(savedScale);
       stage.position(savedPos);
+      stage.width(savedW);
+      stage.height(savedH);
       layer.batchDraw();
     }
   }
 
-  function floodFillImage(src, sx, sy) {
+  var BUCKET_TOLERANCE = 32;
+
+  function colorMatches(r1, g1, b1, a1, r2, g2, b2, a2, tol) {
+    if (tol === undefined) tol = BUCKET_TOLERANCE;
+    var t1 = a1 <= tol;
+    var t2 = a2 <= tol;
+    if (t1 && t2) return true;
+    if (t1 !== t2) return false;
+    return Math.abs(r1 - r2) <= tol &&
+           Math.abs(g1 - g2) <= tol &&
+           Math.abs(b1 - b2) <= tol &&
+           Math.abs(a1 - a2) <= tol;
+  }
+
+  function floodFillImage(src, sx, sy, tolerance) {
     var w = src.width;
     var h = src.height;
     if (sx < 0 || sy < 0 || sx >= w || sy >= h) return null;
 
+    var tol = (tolerance !== undefined) ? tolerance : BUCKET_TOLERANCE;
     var data = src.data;
     var o0 = (sy * w + sx) * 4;
     var tr = data[o0], tg = data[o0 + 1], tb = data[o0 + 2], ta = data[o0 + 3];
@@ -1724,21 +1770,26 @@
     if (!fillRgb) return null;
     var fr = fillRgb[0], fg = fillRgb[1], fb = fillRgb[2];
 
-    if (Math.abs(tr - fr) <= 3 && Math.abs(tg - fg) <= 3 && Math.abs(tb - fb) <= 3 && Math.abs(ta - 255) <= 3) {
+    if (colorMatches(tr, tg, tb, ta, fr, fg, fb, 255, tol)) {
       return null;
     }
 
-    var TOL = 24;
     var total = w * h;
     var visited = new Uint8Array(total);
-    var outData = new Uint8ClampedArray(data.length);
+    var stackX = [sx];
+    var stackY = [sy];
+    var fillCount = 0;
+    var minX = sx, maxX = sx, minY = sy, maxY = sy;
 
     function match(offset) {
-      var dr = data[offset] - tr; if (dr < 0) dr = -dr;
-      var dg = data[offset + 1] - tg; if (dg < 0) dg = -dg;
-      var db = data[offset + 2] - tb; if (db < 0) db = -db;
-      var da = data[offset + 3] - ta; if (da < 0) da = -da;
-      return dr <= TOL && dg <= TOL && db <= TOL && da <= TOL;
+      return colorMatches(
+        data[offset],
+        data[offset + 1],
+        data[offset + 2],
+        data[offset + 3],
+        tr, tg, tb, ta,
+        tol
+      );
     }
 
     var stackX = [sx];
@@ -1767,14 +1818,15 @@
         rx++;
       }
 
+      if (lx < minX) minX = lx;
+      if (rx > maxX) maxX = rx;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+
       for (var i = lx; i <= rx; i++) {
         var pIdx = y * w + i;
         visited[pIdx] = 1;
-        var pOff = pIdx * 4;
-        outData[pOff] = fr;
-        outData[pOff + 1] = fg;
-        outData[pOff + 2] = fb;
-        outData[pOff + 3] = 255;
+        fillCount++;
       }
 
       if (y > 0) {
@@ -1812,6 +1864,43 @@
       }
     }
 
+    if (fillCount === 0) return null;
+
+    // Morphological dilation (1-pixel bleed) to prevent halos under anti-aliased stroke edges
+    var outData = new Uint8ClampedArray(data.length);
+    var bMinX = Math.max(0, minX - 1);
+    var bMaxX = Math.min(w - 1, maxX + 1);
+    var bMinY = Math.max(0, minY - 1);
+    var bMaxY = Math.min(h - 1, maxY + 1);
+
+    for (var py = bMinY; py <= bMaxY; py++) {
+      var row = py * w;
+      var rowUp = py > 0 ? (py - 1) * w : -1;
+      var rowDown = py < h - 1 ? (py + 1) * w : -1;
+
+      for (var px = bMinX; px <= bMaxX; px++) {
+        var pIdx = row + px;
+        var fillThis = visited[pIdx] === 1;
+
+        if (!fillThis) {
+          if ((px > 0 && visited[pIdx - 1] === 1) ||
+              (px < w - 1 && visited[pIdx + 1] === 1) ||
+              (rowUp !== -1 && visited[rowUp + px] === 1) ||
+              (rowDown !== -1 && visited[rowDown + px] === 1)) {
+            fillThis = true;
+          }
+        }
+
+        if (fillThis) {
+          var off = pIdx * 4;
+          outData[off] = fr;
+          outData[off + 1] = fg;
+          outData[off + 2] = fb;
+          outData[off + 3] = 255;
+        }
+      }
+    }
+
     return { imageData: new ImageData(outData, w, h), width: w, height: h };
   }
 
@@ -1845,7 +1934,14 @@
       naturalH: filled.height,
     };
     layerMap.set(entry.id, entry);
-    layers.push(entry);
+
+    // Place fill layer beneath active stroke lines so line art remains crisp and unclipped
+    var insertIdx = 0;
+    while (insertIdx < layers.length && layers[insertIdx].type === "line") {
+      insertIdx++;
+    }
+    layers.splice(insertIdx, 0, entry);
+
     renderLayers();
     reapplyZOrder();
     layer.batchDraw();
@@ -2593,21 +2689,39 @@
   }
 
   function exportPng() {
-    layer.batchDraw();
-    var dataUrl = stage.toDataURL({
-      mimeType: "image/png",
-      pixelRatio: 1,
-      x: 0,
-      y: 0,
-      width: canvasW,
-      height: canvasH,
-    });
-    var a = document.createElement("a");
-    a.href = dataUrl;
-    a.download = (titleInput.value.trim() || "collage") + ".png";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    var savedScale = stage.scale();
+    var savedPos = stage.position();
+    var savedW = stage.width();
+    var savedH = stage.height();
+    var prevTransVis = transformer ? transformer.visible() : false;
+    try {
+      if (transformer) transformer.visible(false);
+      stage.scale({ x: 1, y: 1 });
+      stage.position({ x: 0, y: 0 });
+      stage.width(canvasW);
+      stage.height(canvasH);
+      var snapCanvas = layer.toCanvas({
+        pixelRatio: 1,
+        x: 0,
+        y: 0,
+        width: canvasW,
+        height: canvasH,
+      });
+      var dataUrl = snapCanvas.toDataURL("image/png");
+      var a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = (titleInput.value.trim() || "collage") + ".png";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } finally {
+      if (transformer) transformer.visible(prevTransVis);
+      stage.scale(savedScale);
+      stage.position(savedPos);
+      stage.width(savedW);
+      stage.height(savedH);
+      layer.batchDraw();
+    }
   }
 
   var RECORD_DURATION = 4000;
@@ -3101,11 +3215,8 @@
 
   workspace.addEventListener("wheel", function (e) {
     e.preventDefault();
-    var hr = hostRect();
-    zoomBy(e.deltaY < 0 ? 1.1 : 0.9, {
-      x: e.clientX - hr.left,
-      y: e.clientY - hr.top,
-    });
+    var factor = e.deltaY < 0 ? 1.1 : 0.9;
+    zoomBy(factor, { clientX: e.clientX, clientY: e.clientY });
   }, { passive: false });
 
   document.getElementById("zoom-in").addEventListener("click", function () { zoomBy(1.2); });

@@ -776,21 +776,24 @@ html, body {
 
 .canvas-stage-wrap {
   position: relative;
-  max-width: 100%;
-  max-height: 100%;
+  margin: auto;
+  padding: 40px;
+  flex: 0 0 auto;
 }
 
 .canvas-host {
   touch-action: none;
+  background-color: #12151c;
   /* checkerboard background shows true transparency */
   background-image:
-    linear-gradient(45deg, #2a2f3a 25%, transparent 25%),
-    linear-gradient(-45deg, #2a2f3a 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #2a2f3a 75%),
-    linear-gradient(-45deg, transparent 75%, #2a2f3a 75%);
+    linear-gradient(45deg, #1e2430 25%, transparent 25%),
+    linear-gradient(-45deg, #1e2430 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1e2430 75%),
+    linear-gradient(-45deg, transparent 75%, #1e2430 75%);
   background-size: 24px 24px;
   background-position: 0 0, 0 12px, 12px -12px, -12px 0;
-  box-shadow: 0 0 0 1px var(--border), 0 12px 40px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 12px 40px rgba(0, 0, 0, 0.6);
+  border-radius: 2px;
 }
 
 .drop-hint {
