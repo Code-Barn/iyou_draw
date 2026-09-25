@@ -128,12 +128,5 @@
 
   {% include "includes/_footer.html" %}
   <script src="{% static 'js/theme.js' %}"></script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(function(registrations) {
-        for (var reg of registrations) { reg.unregister(); }
-      });
-    }
-  </script>
 </body>
 </html>
