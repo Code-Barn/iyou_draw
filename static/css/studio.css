@@ -59,6 +59,16 @@ html.dark {
 
 * { box-sizing: border-box; }
 
+/* Prevent iOS Safari auto-zoom on input focus */
+.studio input,
+.studio textarea,
+.studio select,
+#canvas-text-editor,
+.text-tool-input {
+  font-size: 16px !important;
+  touch-action: manipulation;
+}
+
 html, body {
   margin: 0;
   padding: 0;

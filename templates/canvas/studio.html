@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>{% if project %}{{ project.title }}{% else %}Untitled Collage{% endif %} — iyou_draw</title>
   <script>
     (function() {
@@ -116,7 +116,11 @@
     <div id="baba-panel" class="drawer-panel baba-panel" hidden>
       <div class="panel-header">
         <h3>Stickers</h3>
-        <button type="button" class="close-btn" id="btn-close-baba" title="Close stickers panel">✕</button>
+        <button type="button" id="baba-close" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition close-btn" aria-label="Close Stickers" title="Close stickers panel">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
       </div>
       <div class="baba-tabs">
         <button type="button" class="tab-btn active" data-tab="catalog">Starter Pack</button>
@@ -281,7 +285,14 @@
       </div>
 
       <div class="shapes-panel" id="shapes-panel" hidden>
-        <h3 class="shapes-panel-title">Shapes</h3>
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="shapes-panel-title">Shapes</h3>
+          <button type="button" id="shapes-close" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Close Shapes" title="Close shapes panel">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
         <div class="shape-grid">
           <button type="button" class="shape-btn" data-shape="rect" title="Rectangle">
             <span class="shape-ico shape-ico-rect"></span><span>Rect</span>

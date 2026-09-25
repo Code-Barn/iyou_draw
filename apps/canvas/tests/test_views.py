@@ -178,8 +178,14 @@ class StickersCatalogTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="tool-stickers"')
         self.assertContains(response, 'id="baba-panel"')
+        self.assertContains(response, 'id="baba-close"')
+        self.assertContains(response, 'id="shapes-close"')
         self.assertContains(response, 'id="baba-catalog-grid"')
         self.assertContains(response, 'id="baba-vault-grid"')
+        self.assertContains(
+            response,
+            'content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"',
+        )
 
 
 class ProjectPreviewTests(TestCase):

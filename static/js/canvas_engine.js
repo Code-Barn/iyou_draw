@@ -160,7 +160,9 @@
   var opacityInput = document.getElementById("opacity");
   var opacityLabel = document.getElementById("opacity-label");
   var babaPanel = document.getElementById("baba-panel");
-  var btnCloseBaba = document.getElementById("btn-close-baba");
+  var babaCloseBtn = document.getElementById("baba-close") || document.getElementById("btn-close-baba") || document.querySelector(".baba-close-btn");
+  var btnCloseBaba = babaCloseBtn;
+  var shapesCloseBtn = document.getElementById("shapes-close") || document.querySelector(".shapes-close-btn");
   var babaCatalogGrid = document.getElementById("baba-catalog-grid");
   var babaVaultGrid = document.getElementById("baba-vault-grid");
   var babaFileInput = document.getElementById("baba-file-input");
@@ -660,6 +662,8 @@
     var textW = node.width() || node.getClientRect().width || 200;
 
     var textarea = document.createElement("textarea");
+    textarea.id = "canvas-text-editor";
+    textarea.className = "text-tool-input";
     textarea.value = node.text();
     textarea.style.position = "fixed";
     textarea.style.left = screenX + "px";
@@ -1432,10 +1436,16 @@
     if (!babaPanel) return;
     var open = show === undefined ? babaPanel.hidden : !show;
     babaPanel.hidden = !open;
+    babaPanel.classList.toggle("open", open);
     if (toolStickers) toolStickers.classList.toggle("active", open);
-    if (layersScrim && window.innerWidth <= 640) {
-      layersScrim.classList.toggle("open", open);
-      layersScrim.hidden = !open;
+    if (layersScrim) {
+      if (window.innerWidth <= 640) {
+        layersScrim.classList.toggle("open", open);
+        layersScrim.hidden = !open;
+      } else if (!open && (!layersPanel || !layersPanel.classList.contains("open"))) {
+        layersScrim.classList.remove("open");
+        layersScrim.hidden = true;
+      }
     }
     if (open) {
       if (shapesPanel && !shapesPanel.hidden) toggleShapesPanel(false);
@@ -1443,6 +1453,10 @@
       loadBabaCatalog();
       loadBabaVault();
     }
+  }
+
+  function closeBabaPanel() {
+    toggleBabaPanel(false);
   }
 
   function toggleLayersPanel(show) {
@@ -3592,9 +3606,12 @@
     zoomBy(factor, { clientX: e.clientX, clientY: e.clientY });
   }, { passive: false });
 
-  document.getElementById("zoom-in").addEventListener("click", function () { zoomBy(1.2); });
-  document.getElementById("zoom-out").addEventListener("click", function () { zoomBy(1 / 1.2); });
-  document.getElementById("zoom-fit").addEventListener("click", fitStage);
+  var btnZoomIn = document.getElementById("zoom-in") || document.getElementById("btn-zoom-in");
+  if (btnZoomIn) btnZoomIn.addEventListener("click", function () { zoomBy(1.2); });
+  var btnZoomOut = document.getElementById("zoom-out") || document.getElementById("btn-zoom-out");
+  if (btnZoomOut) btnZoomOut.addEventListener("click", function () { zoomBy(1 / 1.2); });
+  var btnZoomFit = document.getElementById("zoom-fit") || document.getElementById("btn-zoom-fit") || document.getElementById("btn-fit");
+  if (btnZoomFit) btnZoomFit.addEventListener("click", fitStage);
 
   if (undoBtn) undoBtn.addEventListener("click", undo);
   if (redoBtn) redoBtn.addEventListener("click", redo);
@@ -3941,6 +3958,18 @@
       if (e.target === toolShapes || (toolShapes && toolShapes.contains(e.target))) return;
       if (!shapesPanel.contains(e.target)) toggleShapesPanel(false);
     });
+
+    if (shapesCloseBtn) {
+      var handleShapesClose = function (e) {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        toggleShapesPanel(false);
+      };
+      shapesCloseBtn.addEventListener("click", handleShapesClose);
+      shapesCloseBtn.addEventListener("touchend", handleShapesClose);
+    }
   }
 
   if (toolStickers) {
@@ -3949,10 +3978,16 @@
     });
   }
 
-  if (btnCloseBaba) {
-    btnCloseBaba.addEventListener("click", function () {
-      toggleBabaPanel(false);
-    });
+  if (babaCloseBtn) {
+    var handleBabaClose = function (e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      closeBabaPanel();
+    };
+    babaCloseBtn.addEventListener("click", handleBabaClose);
+    babaCloseBtn.addEventListener("touchend", handleBabaClose);
   }
 
   if (babaPanel) {
