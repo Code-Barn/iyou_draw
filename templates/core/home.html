@@ -22,30 +22,28 @@
   <meta name="theme-color" content="#c026d3">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    if (window.tailwind) {
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            colors: {
-              fuchsia: {
-                50: '#fdf4ff',
-                100: '#fae8ff',
-                200: '#f5d0fe',
-                300: '#f0abfc',
-                400: '#e879f9',
-                500: '#d946ef',
-                600: '#c026d3',
-                700: '#a21caf',
-                800: '#86198f',
-                900: '#701a75',
-                950: '#4a044e',
-              }
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            fuchsia: {
+              50: '#fdf4ff',
+              100: '#fae8ff',
+              200: '#f5d0fe',
+              300: '#f0abfc',
+              400: '#e879f9',
+              500: '#d946ef',
+              600: '#c026d3',
+              700: '#a21caf',
+              800: '#86198f',
+              900: '#701a75',
+              950: '#4a044e',
             }
           }
         }
-      };
-    }
+      }
+    };
   </script>
   <link rel="stylesheet" href="{% static 'css/studio.css' %}">
   {% include "includes/_tailwind_safe_init.html" %}
@@ -84,12 +82,13 @@
           {% for project in projects %}
             <div class="group relative flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900 shadow-sm hover:shadow-md hover:border-fuchsia-500/50 transition-all overflow-hidden">
               <!-- Artwork Preview Thumbnail -->
-              <a href="{% url 'canvas:studio_project' project.pk %}" class="block w-full aspect-[4/3] bg-slate-100 dark:bg-slate-950/60 flex items-center justify-center overflow-hidden border-b border-slate-100 dark:border-slate-800">
+              <a href="{% url 'canvas:studio_project' project.pk %}" class="relative block w-full aspect-[4/3] bg-slate-100 dark:bg-slate-950/60 flex items-center justify-center overflow-hidden border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-400 dark:text-slate-600 text-xs font-mono select-none">No Preview</span>
                 <img src="{% url 'canvas:project_preview' project.pk %}"
                      alt="{{ project.title }}"
-                     class="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
+                     class="absolute inset-0 w-full h-full object-contain group-hover:scale-105 transition-transform duration-200 bg-slate-100 dark:bg-slate-950/60"
                      loading="lazy"
-                     onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\'text-slate-400 text-xs font-mono\'>No Preview</div>';" />
+                     onerror="this.style.display='none';" />
               </a>
               <!-- Metadata -->
               <div class="p-4 flex flex-col flex-1 justify-between">
