@@ -302,7 +302,8 @@
 
   function fitStage() {
     var ws = workspaceRect();
-    var pad = 96;
+    var isStory = document.body.classList.contains("story-mode");
+    var pad = isStory ? 0 : 96;
     var scale = clamp(
       Math.min((ws.width - pad) / canvasW, (ws.height - pad) / canvasH),
       0.05,
@@ -311,7 +312,7 @@
     updateStageDimensions(scale);
     workspace.scrollLeft = Math.max(0, (workspace.scrollWidth - workspace.clientWidth) / 2);
     var scaledH = Math.round(canvasH * scale);
-    var topPad = 80;
+    var topPad = isStory ? 0 : 80;
     var targetScrollTop = Math.max(0, topPad - Math.max(0, (ws.height - scaledH) / 2));
     workspace.scrollTop = targetScrollTop;
   }
@@ -1420,43 +1421,75 @@
     updateContextualShelf();
   }
 
+  function closeShapesPanel() {
+    var panel = document.getElementById("shapes-panel");
+    var toolBtn = document.getElementById("tool-shapes");
+    if (panel) {
+      panel.classList.remove("open");
+      panel.classList.add("hidden");
+      panel.hidden = true;
+    }
+    if (toolBtn) toolBtn.classList.remove("active");
+    updateContextualShelf();
+  }
+
   function toggleShapesPanel(show) {
     if (!shapesPanel) return;
-    var open = show === undefined ? shapesPanel.hidden : !show;
-    shapesPanel.hidden = !open;
-    if (toolShapes) toolShapes.classList.toggle("active", open);
-    if (open) {
-      if (babaPanel && !babaPanel.hidden) toggleBabaPanel(false);
-      toggleLayersPanel(false);
+    var isCurrentlyOpen = !shapesPanel.hidden && !shapesPanel.classList.contains("hidden");
+    var open = show === undefined ? !isCurrentlyOpen : !!show;
+    if (!open) {
+      closeShapesPanel();
+      return;
     }
+    shapesPanel.hidden = false;
+    shapesPanel.classList.remove("hidden");
+    shapesPanel.classList.add("open");
+    if (toolShapes) toolShapes.classList.add("active");
+    if (babaPanel && (!babaPanel.hidden || babaPanel.classList.contains("open"))) closeBabaPanel();
+    toggleLayersPanel(false);
     updateContextualShelf();
+  }
+
+  function closeBabaPanel() {
+    var panel = document.getElementById("baba-panel");
+    var scrim = document.getElementById("layers-scrim");
+    var toolBtn = document.getElementById("tool-stickers");
+    if (panel) {
+      panel.classList.remove("open");
+      panel.classList.add("hidden");
+      panel.hidden = true;
+    }
+    if (scrim) {
+      scrim.classList.remove("open");
+      scrim.classList.add("hidden");
+      scrim.hidden = true;
+    }
+    if (toolBtn) toolBtn.classList.remove("active");
   }
 
   function toggleBabaPanel(show) {
     if (!babaPanel) return;
-    var open = show === undefined ? babaPanel.hidden : !show;
-    babaPanel.hidden = !open;
-    babaPanel.classList.toggle("open", open);
-    if (toolStickers) toolStickers.classList.toggle("active", open);
+    var isCurrentlyOpen = !babaPanel.hidden && !babaPanel.classList.contains("hidden");
+    var open = show === undefined ? !isCurrentlyOpen : !!show;
+    if (!open) {
+      closeBabaPanel();
+      return;
+    }
+    babaPanel.hidden = false;
+    babaPanel.classList.remove("hidden");
+    babaPanel.classList.add("open");
+    if (toolStickers) toolStickers.classList.add("active");
     if (layersScrim) {
       if (window.innerWidth <= 640) {
-        layersScrim.classList.toggle("open", open);
-        layersScrim.hidden = !open;
-      } else if (!open && (!layersPanel || !layersPanel.classList.contains("open"))) {
-        layersScrim.classList.remove("open");
-        layersScrim.hidden = true;
+        layersScrim.classList.remove("hidden");
+        layersScrim.classList.add("open");
+        layersScrim.hidden = false;
       }
     }
-    if (open) {
-      if (shapesPanel && !shapesPanel.hidden) toggleShapesPanel(false);
-      toggleLayersPanel(false);
-      loadBabaCatalog();
-      loadBabaVault();
-    }
-  }
-
-  function closeBabaPanel() {
-    toggleBabaPanel(false);
+    if (shapesPanel && (!shapesPanel.hidden || shapesPanel.classList.contains("open"))) closeShapesPanel();
+    toggleLayersPanel(false);
+    loadBabaCatalog();
+    loadBabaVault();
   }
 
   function toggleLayersPanel(show) {
@@ -2942,13 +2975,6 @@
       return;
     }
 
-    var contentCanvas = stage.getContent().querySelector("canvas");
-    if (!contentCanvas || typeof contentCanvas.captureStream !== "function") {
-      showExportBadge("Animated export isn't supported by this browser", true);
-      setTimeout(hideExportBadge, 4000);
-      return;
-    }
-
     var mime = recorderMime();
     if (mime === null) {
       showExportBadge("Animated export isn't supported by this browser", true);
@@ -2956,9 +2982,17 @@
       return;
     }
 
-    var exportCanvas = stage.toCanvas();
-    var exportCtx = exportCanvas.getContext("2d");
-    var stream = exportCanvas.captureStream(30);
+    var recCanvas = document.createElement("canvas");
+    recCanvas.width = canvasW;
+    recCanvas.height = canvasH;
+    var recCtx = recCanvas.getContext("2d");
+    if (!recCtx || typeof recCanvas.captureStream !== "function") {
+      showExportBadge("Animated export isn't supported by this browser", true);
+      setTimeout(hideExportBadge, 4000);
+      return;
+    }
+
+    var stream = recCanvas.captureStream(30);
 
     var recorder = new MediaRecorder(stream, {
       mimeType: mime,
@@ -2970,26 +3004,50 @@
     var pumpId = null;
     var prevSelected = selectedId;
 
+    var savedScale = stage.scale();
+    var savedPos = stage.position();
+    var savedW = stage.width();
+    var savedH = stage.height();
+    var prevTransVis = transformer ? transformer.visible() : false;
+
     videoRecording = true;
-    transformer.detach();
+    if (transformer) {
+      transformer.detach();
+      transformer.visible(false);
+    }
+
+    // Set stage to true 1:1 scale and native logical dimensions
+    stage.scale({ x: 1, y: 1 });
+    stage.position({ x: 0, y: 0 });
+    stage.width(canvasW);
+    stage.height(canvasH);
+    stage.batchDraw();
+
+    function cleanup() {
+      clearInterval(timer);
+      if (pumpId) cancelAnimationFrame(pumpId);
+      videoRecording = false;
+      if (transformer) {
+        transformer.visible(prevTransVis);
+      }
+      stage.scale(savedScale);
+      stage.position(savedPos);
+      stage.width(savedW);
+      stage.height(savedH);
+      restoreTransformerAfterRecording(prevSelected);
+      stage.batchDraw();
+    }
 
     recorder.ondataavailable = function (e) {
       if (e.data && e.data.size) chunks.push(e.data);
     };
     recorder.onerror = function () {
-      clearInterval(timer);
-      cancelAnimationFrame(pumpId);
-      videoRecording = false;
-      restoreTransformerAfterRecording(prevSelected);
+      cleanup();
       showExportBadge("Recording failed", true);
       setTimeout(hideExportBadge, 4000);
-      layer.batchDraw();
     };
     recorder.onstop = function () {
-      clearInterval(timer);
-      cancelAnimationFrame(pumpId);
-      videoRecording = false;
-      restoreTransformerAfterRecording(prevSelected);
+      cleanup();
       var type = mime || "video/webm";
       var blob = new Blob(chunks, { type: type });
       if (blob.size > 0) {
@@ -3000,12 +3058,13 @@
         showExportBadge("Recording produced no frames", true);
         setTimeout(hideExportBadge, 4000);
       }
-      layer.batchDraw();
     };
 
     function pump() {
       stage.draw();
-      exportCtx.drawImage(contentCanvas, 0, 0);
+      recCtx.clearRect(0, 0, canvasW, canvasH);
+      var layerCanvas = stage.getLayers()[0].getCanvas()._canvas;
+      recCtx.drawImage(layerCanvas, 0, 0, canvasW, canvasH);
       pumpId = requestAnimationFrame(pump);
     }
 
@@ -3018,16 +3077,14 @@
         showExportBadge("Rendering " + pct + "%...");
       }, 400);
       setTimeout(function () {
-        recorder.stop();
+        if (recorder.state === "recording") {
+          recorder.stop();
+        }
       }, RECORD_DURATION);
     } catch (err) {
-      clearInterval(timer);
-      cancelAnimationFrame(pumpId);
-      videoRecording = false;
-      restoreTransformerAfterRecording(prevSelected);
+      cleanup();
       showExportBadge("Couldn't start recording", true);
       setTimeout(hideExportBadge, 4000);
-      layer.batchDraw();
     }
   }
 
@@ -3954,21 +4011,20 @@
     });
 
     document.addEventListener("click", function (e) {
-      if (shapesPanel.hidden) return;
+      if (shapesPanel.hidden || shapesPanel.classList.contains("hidden")) return;
       if (e.target === toolShapes || (toolShapes && toolShapes.contains(e.target))) return;
-      if (!shapesPanel.contains(e.target)) toggleShapesPanel(false);
+      if (shapesCloseBtn && (e.target === shapesCloseBtn || shapesCloseBtn.contains(e.target))) return;
+      if (!shapesPanel.contains(e.target)) closeShapesPanel();
     });
 
     if (shapesCloseBtn) {
-      var handleShapesClose = function (e) {
+      shapesCloseBtn.onclick = function (e) {
         if (e) {
           e.preventDefault();
           e.stopPropagation();
         }
-        toggleShapesPanel(false);
+        closeShapesPanel();
       };
-      shapesCloseBtn.addEventListener("click", handleShapesClose);
-      shapesCloseBtn.addEventListener("touchend", handleShapesClose);
     }
   }
 
@@ -3979,22 +4035,21 @@
   }
 
   if (babaCloseBtn) {
-    var handleBabaClose = function (e) {
+    babaCloseBtn.onclick = function (e) {
       if (e) {
         e.preventDefault();
         e.stopPropagation();
       }
       closeBabaPanel();
     };
-    babaCloseBtn.addEventListener("click", handleBabaClose);
-    babaCloseBtn.addEventListener("touchend", handleBabaClose);
   }
 
   if (babaPanel) {
     document.addEventListener("click", function (e) {
-      if (babaPanel.hidden) return;
+      if (babaPanel.hidden || babaPanel.classList.contains("hidden")) return;
       if (e.target === toolStickers || (toolStickers && toolStickers.contains(e.target))) return;
-      if (!babaPanel.contains(e.target)) toggleBabaPanel(false);
+      if (babaCloseBtn && (e.target === babaCloseBtn || babaCloseBtn.contains(e.target))) return;
+      if (!babaPanel.contains(e.target)) closeBabaPanel();
     });
 
     var babaTabs = babaPanel.querySelectorAll(".tab-btn");
@@ -4217,6 +4272,10 @@
 
   window.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
+      if (document.body.classList.contains("story-mode")) {
+        toggleStoryMode(false);
+        return;
+      }
       if (exportModal && !exportModal.hidden) {
         closeExportModal();
         return;
@@ -4229,12 +4288,12 @@
         toggleLayersPanel(false);
         return;
       }
-      if (babaPanel && !babaPanel.hidden) {
-        toggleBabaPanel(false);
+      if (babaPanel && (!babaPanel.hidden || babaPanel.classList.contains("open"))) {
+        closeBabaPanel();
         return;
       }
-      if (shapesPanel && !shapesPanel.hidden) {
-        toggleShapesPanel(false);
+      if (shapesPanel && (!shapesPanel.hidden || shapesPanel.classList.contains("open"))) {
+        closeShapesPanel();
         return;
       }
     }
@@ -4244,8 +4303,16 @@
       var tag = activeEl.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || activeEl.isContentEditable) return;
     }
+    if (document.getElementById("canvas-text-editor")) return;
+
     var mod = e.ctrlKey || e.metaKey;
     var k = e.key.toLowerCase();
+
+    if (mod && k === "s") {
+      e.preventDefault();
+      saveProject();
+      return;
+    }
     if (mod && k === "z") {
       e.preventDefault();
       if (e.shiftKey) redo(); else undo();
@@ -4283,6 +4350,9 @@
       return;
     }
     if (!mod && !e.altKey) {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      if (document.getElementById('canvas-text-editor')) return;
+
       if (k === "v") {
         setTool("select");
       } else if (k === "b") {
@@ -4301,6 +4371,45 @@
       }
     }
   });
+
+  // Immersive Story Mode Controller
+  function toggleStoryMode(enable) {
+    var isStory = (typeof enable === "boolean") ? enable : !document.body.classList.contains("story-mode");
+    if (isStory) {
+      document.body.classList.add("story-mode");
+      var storyHud = document.getElementById("story-mode-hud");
+      if (storyHud) storyHud.classList.remove("hidden");
+      fitStage();
+      if (document.documentElement.requestFullscreen && window.innerWidth <= 768) {
+        document.documentElement.requestFullscreen().catch(function () {});
+      }
+    } else {
+      document.body.classList.remove("story-mode");
+      var storyHud = document.getElementById("story-mode-hud");
+      if (storyHud) storyHud.classList.add("hidden");
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(function () {});
+      }
+      fitStage();
+    }
+  }
+
+  var btnStoryMode = document.getElementById("btn-story-mode");
+  if (btnStoryMode) {
+    btnStoryMode.addEventListener("click", function () { toggleStoryMode(true); });
+  }
+  var btnExitStoryMode = document.getElementById("btn-exit-story-mode");
+  if (btnExitStoryMode) {
+    btnExitStoryMode.addEventListener("click", function () { toggleStoryMode(false); });
+  }
+  var btnStoryUndo = document.getElementById("btn-story-undo");
+  if (btnStoryUndo) {
+    btnStoryUndo.addEventListener("click", function () { undo(); });
+  }
+  var btnStoryRedo = document.getElementById("btn-story-redo");
+  if (btnStoryRedo) {
+    btnStoryRedo.addEventListener("click", function () { redo(); });
+  }
 
   workspace.addEventListener("dragover", function (e) {
     e.preventDefault();

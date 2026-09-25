@@ -187,6 +187,15 @@ class StickersCatalogTests(TestCase):
             'content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"',
         )
 
+    def test_studio_contains_story_mode_markup(self):
+        response = self.client.get(reverse("canvas:studio"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="btn-story-mode"')
+        self.assertContains(response, 'id="story-mode-hud"')
+        self.assertContains(response, 'id="btn-exit-story-mode"')
+        self.assertContains(response, 'id="btn-story-undo"')
+        self.assertContains(response, 'id="btn-story-redo"')
+
 
 class ProjectPreviewTests(TestCase):
     SAMPLE_PNG_DATA_URL = (

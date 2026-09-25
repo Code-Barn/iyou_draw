@@ -58,6 +58,16 @@
   {% include "includes/_standard_header.html" %}
 
   <div class="studio pt-0">
+    <div id="story-mode-hud" class="hidden fixed top-3 left-3 right-3 z-50 flex items-center justify-between pointer-events-none">
+      <button type="button" id="btn-exit-story-mode" class="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/80 backdrop-blur-md border border-slate-700 text-white text-xs font-semibold shadow-lg hover:bg-slate-800 transition">
+        ✕ Exit Story
+      </button>
+      <div class="pointer-events-auto flex items-center gap-1 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-full px-2 py-1 shadow-lg">
+        <button type="button" id="btn-story-undo" class="p-1 text-slate-300 hover:text-white text-xs" title="Undo">↩</button>
+        <button type="button" id="btn-story-redo" class="p-1 text-slate-300 hover:text-white text-xs" title="Redo">↪</button>
+      </div>
+    </div>
+
     <header class="topbar">
       <div class="topbar-group topbar-left">
         <button id="btn-undo" class="btn btn-hud" title="Undo (Ctrl+Z)" disabled>↩ Undo</button>
@@ -92,6 +102,10 @@
       </div>
 
       <div class="topbar-group topbar-right">
+        <button type="button" id="btn-story-mode" class="btn btn-hud flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Toggle Immersive Story Mode">
+          <span class="text-sm">📱</span>
+          <span class="hidden sm:inline">Story View</span>
+        </button>
         <button id="btn-toggle-layers" class="btn btn-hud-pill" title="Toggle Layers Panel">
           <span class="btn-icon">📑</span> Layers <span id="layer-count" class="layer-count">0</span>
         </button>

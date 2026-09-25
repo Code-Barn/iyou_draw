@@ -1799,3 +1799,61 @@ body.studio-page {
 .project-card-meta { font-size: 12px; color: var(--text-dim); }
 
 .home-empty { color: var(--text-dim); grid-column: 1 / -1; text-align: center; }
+
+/* ---------- Immersive Story Mode ---------- */
+
+body.story-mode header.topbar,
+body.story-mode header,
+body.story-mode #sovereign-ecosystem-topbar {
+  display: none !important;
+}
+
+body.story-mode #story-mode-hud {
+  display: flex !important;
+}
+
+body.story-mode .studio-body {
+  height: 100vh !important;
+  width: 100vw !important;
+}
+
+body.story-mode .canvas-stage-wrap {
+  padding: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+}
+
+body.story-mode #workspace {
+  overflow: hidden !important;
+  touch-action: none;
+}
+
+/* Snap Bottom Dock to Vertical Right Tool Rail */
+body.story-mode .bottom-tool-dock,
+body.story-mode #toolbar {
+  top: 50% !important;
+  bottom: auto !important;
+  left: auto !important;
+  right: 12px !important;
+  transform: translateY(-50%) !important;
+  flex-direction: column !important;
+  padding: 6px !important;
+  border-radius: 9999px !important;
+  background: rgba(15, 23, 42, 0.75) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5) !important;
+  gap: 8px !important;
+}
+
+body.story-mode .tool-btn {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 9999px !important;
+}
+
+body.story-mode .tool-btn .label {
+  display: none !important;
+}
+
