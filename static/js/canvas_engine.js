@@ -2681,7 +2681,12 @@
 
   function csrfToken() {
     var m = document.cookie.match(/csrftoken=([^;]+)/);
-    return m ? m[1] : "";
+    if (m) return m[1];
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) return meta.getAttribute('content') || "";
+    var input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (input) return input.value || "";
+    return "";
   }
 
   function generateThumbnailDataUrl(maxDim) {

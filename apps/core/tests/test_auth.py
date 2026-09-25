@@ -236,3 +236,21 @@ class HeaderAndFooterTests(TestCase):
         self.assertNotContains(response, 'alt="iyou_draw Creative Canvas"')
         self.assertNotContains(response, 'v1.0 Greenfield')
 
+    def test_home_renders_project_preview_cards(self):
+        user = User.objects.create_user(username="did:key:z6MkuArtist")
+        self.client.force_login(user)
+        project = CanvasProject.objects.create(
+            user=user,
+            title="Artwork 1",
+            width=1080,
+            height=1920,
+            aspect_ratio="9:16",
+            manifest_data={"version": 1},
+        )
+        response = self.client.get(reverse("core:home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, reverse("canvas:project_preview", args=[project.pk]))
+        self.assertContains(response, "Artwork 1")
+        self.assertContains(response, "Open in Studio →")
+
+

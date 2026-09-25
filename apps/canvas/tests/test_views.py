@@ -113,6 +113,22 @@ class ProjectSaveTests(TestCase):
             self.assertEqual(response.status_code, 400)
         self.assertEqual(CanvasProject.objects.count(), 0)
 
+    def test_save_allows_trailing_slash_and_slashless(self):
+        payload = self._payload(title="Slash Test")
+        r1 = self.client.post(
+            "/canvas/api/projects/save/",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(r1.status_code, 200)
+
+        r2 = self.client.post(
+            "/canvas/api/projects/save",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(r2.status_code, 200)
+
 
 class ProjectDetailTests(TestCase):
     def test_detail_returns_stored_manifest(self):

@@ -2,17 +2,12 @@
 <script>
 // Prevent script execution crashes if runtime tailwind variables are unresolved
 if (typeof tailwind !== 'undefined') {
-    tailwind.config = { 
-        darkMode: 'class',
-        theme: { 
-            extend: { 
-                colors: { 
-                    // App accent color for dynamic theming
-                    'accent': 'var(--color-accent)'
-                } 
-            } 
-        } 
-    };
+    tailwind.config = tailwind.config || {};
+    tailwind.config.darkMode = 'class';
+    tailwind.config.theme = tailwind.config.theme || {};
+    tailwind.config.theme.extend = tailwind.config.theme.extend || {};
+    tailwind.config.theme.extend.colors = tailwind.config.theme.extend.colors || {};
+    tailwind.config.theme.extend.colors['accent'] = 'var(--color-accent)';
 }
 </script>
 <style>
