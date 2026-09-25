@@ -245,6 +245,12 @@
   var historyIndex = -1;
   var recording = true;
   var videoRecording = false;
+  var isSpaceDown = false;
+  var isPanning = false;
+  var panStartX = 0;
+  var panStartY = 0;
+  var didPan = false;
+  var touchState = { active: false, dist: 0, midX: 0, midY: 0 };
 
   function uid() {
     return "node-" + uidCounter++;
@@ -301,8 +307,11 @@
       3
     );
     updateStageDimensions(scale);
-    workspace.scrollLeft = (workspace.scrollWidth - workspace.clientWidth) / 2;
-    workspace.scrollTop = (workspace.scrollHeight - workspace.clientHeight) / 2;
+    workspace.scrollLeft = Math.max(0, (workspace.scrollWidth - workspace.clientWidth) / 2);
+    var scaledH = Math.round(canvasH * scale);
+    var topPad = 80;
+    var targetScrollTop = Math.max(0, topPad - Math.max(0, (ws.height - scaledH) / 2));
+    workspace.scrollTop = targetScrollTop;
   }
 
   function zoomBy(factor, point) {
@@ -1591,6 +1600,14 @@
     scheduleAutosave();
   }
 
+  function cancelDraw() {
+    if (!drawing || !drawingLine) return;
+    drawing = false;
+    drawingLine.destroy();
+    drawingLine = null;
+    layer.batchDraw();
+  }
+
   // ---------- color, opacity & eyedropper ----------
 
   function setActiveColor(color) {
@@ -2077,6 +2094,7 @@
   }
 
   function onStageClick() {
+    if (didPan) return;
     if (tool === "bucket") {
       handleBucketClick();
       return;
@@ -3398,7 +3416,23 @@
 
   // ---------- events ----------
 
+  function updateCursor() {
+    if (isPanning) {
+      workspace.style.cursor = "grabbing";
+      if (stage && stage.container()) stage.container().style.cursor = "grabbing";
+    } else if (isSpaceDown) {
+      workspace.style.cursor = "grab";
+      if (stage && stage.container()) stage.container().style.cursor = "grab";
+    } else {
+      workspace.style.cursor = "";
+      if (stage && stage.container()) stage.container().style.cursor = "";
+    }
+  }
+
   stage.on("pointerdown", function (e) {
+    if (isSpaceDown || (e.evt && e.evt.button === 1) || touchState.active) {
+      return;
+    }
     if (tool === "brush" || tool === "eraser") {
       if (e.evt && e.evt.preventDefault) e.evt.preventDefault();
       startDraw();
@@ -3430,6 +3464,127 @@
 
   stage.on("dragend", scheduleAutosave);
   stage.on("transformend", scheduleAutosave);
+
+  // Desktop Spacebar & Middle-Click Panning
+  window.addEventListener("keydown", function (e) {
+    if (e.code === "Space" || e.key === " ") {
+      var activeEl = document.activeElement;
+      if (activeEl) {
+        var tag = activeEl.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || activeEl.isContentEditable) {
+          return;
+        }
+      }
+      if (!isSpaceDown) {
+        isSpaceDown = true;
+        updateCursor();
+      }
+      e.preventDefault();
+    }
+  });
+
+  window.addEventListener("keyup", function (e) {
+    if (e.code === "Space" || e.key === " ") {
+      isSpaceDown = false;
+      updateCursor();
+    }
+  });
+
+  workspace.addEventListener("mousedown", function (e) {
+    if (isSpaceDown || e.button === 1) {
+      e.preventDefault();
+      isPanning = true;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+      didPan = false;
+      updateCursor();
+    }
+  });
+
+  window.addEventListener("mousemove", function (e) {
+    if (isPanning) {
+      var dx = e.clientX - panStartX;
+      var dy = e.clientY - panStartY;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+        didPan = true;
+      }
+      workspace.scrollLeft -= dx;
+      workspace.scrollTop -= dy;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+    }
+  });
+
+  window.addEventListener("mouseup", function (e) {
+    if (isPanning) {
+      isPanning = false;
+      updateCursor();
+      if (didPan) {
+        setTimeout(function () { didPan = false; }, 60);
+      }
+    }
+  });
+
+  // Mobile / Touch 2-Finger Pan & Pinch-to-Zoom
+  workspace.addEventListener("touchstart", function (e) {
+    if (e.touches.length === 2) {
+      touchState.active = true;
+      cancelDraw();
+      var t0 = e.touches[0];
+      var t1 = e.touches[1];
+      touchState.dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      touchState.midX = (t0.clientX + t1.clientX) / 2;
+      touchState.midY = (t0.clientY + t1.clientY) / 2;
+      didPan = true;
+      e.preventDefault();
+    } else {
+      touchState.active = false;
+    }
+  }, { passive: false });
+
+  workspace.addEventListener("touchmove", function (e) {
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      var t0 = e.touches[0];
+      var t1 = e.touches[1];
+      var newDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      var newMidX = (t0.clientX + t1.clientX) / 2;
+      var newMidY = (t0.clientY + t1.clientY) / 2;
+
+      var dx = newMidX - touchState.midX;
+      var dy = newMidY - touchState.midY;
+      workspace.scrollLeft -= dx;
+      workspace.scrollTop -= dy;
+
+      if (touchState.dist > 0 && newDist > 0) {
+        var factor = newDist / touchState.dist;
+        if (Math.abs(factor - 1) > 0.005) {
+          zoomBy(factor, { clientX: newMidX, clientY: newMidY });
+        }
+      }
+
+      touchState.dist = newDist;
+      touchState.midX = newMidX;
+      touchState.midY = newMidY;
+      didPan = true;
+    }
+  }, { passive: false });
+
+  workspace.addEventListener("touchend", function (e) {
+    if (e.touches.length < 2) {
+      touchState.active = false;
+      if (didPan) {
+        setTimeout(function () { didPan = false; }, 60);
+      }
+    }
+  });
+
+  workspace.addEventListener("touchcancel", function () {
+    touchState.active = false;
+    if (didPan) {
+      setTimeout(function () { didPan = false; }, 60);
+    }
+  });
 
   workspace.addEventListener("wheel", function (e) {
     e.preventDefault();
