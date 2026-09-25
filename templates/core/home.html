@@ -1,10 +1,21 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>iyou_draw — Studio</title>
-  {% load static %}
+  <script>
+    (function() {
+      try {
+        var t = localStorage.getItem('draw_theme');
+        if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
   <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
   <link rel="manifest" href="{% static 'manifest.json' %}">
@@ -13,28 +24,66 @@
   <link rel="stylesheet" href="{% static 'css/studio.css' %}">
   {% include "includes/_tailwind_safe_init.html" %}
 </head>
-<body class="home flex flex-col min-h-screen bg-slate-950 text-white font-sans">
+<body class="home flex flex-col min-h-screen bg-slate-50 text-slate-900 dark:bg-[#080B11] dark:text-slate-100 font-sans transition-colors duration-200">
   {% include "includes/_ecosystem_bar.html" %}
   {% include "includes/_standard_header.html" %}
-  <main class="flex-1 pt-20">
-  <header class="home-header">
-    <h1>iyou_draw</h1>
-    <p>Multi-layer collage &amp; animated composition studio</p>
-    <a class="btn btn-primary" href="{% url 'canvas:studio' %}">New Collage</a>
-  </header>
 
-  <div class="home-grid">
-    {% for project in projects %}
-      <a class="project-card" href="{% url 'canvas:studio_project' project.pk %}">
-        <span class="project-card-title">{{ project.title }}</span>
-        <span class="project-card-meta">{{ project.width }}×{{ project.height }} · {{ project.aspect_ratio }}</span>
-        <span class="project-card-meta">{{ project.updated_at|date:"Y-m-d H:i" }}</span>
-      </a>
-    {% empty %}
-      <p class="home-empty">No projects yet — start your first collage.</p>
-    {% endfor %}
-  </div>
+  <main class="flex-1 pt-12 pb-16 px-4 sm:px-6">
+    <div class="max-w-4xl mx-auto">
+      <!-- Hero Section -->
+      <section class="home-hero mb-12 text-center p-8 sm:p-12 rounded-3xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 backdrop-blur-sm shadow-xl">
+        <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-4">
+          <span class="text-slate-400 dark:text-slate-500 font-medium">iyou</span><span class="text-fuchsia-600 dark:text-fuchsia-400 font-extrabold">_draw</span>
+        </h1>
+        <p class="text-base sm:text-lg text-slate-600 dark:text-slate-400 max-w-xl mx-auto mb-8">
+          Multi-layer collage &amp; animated composition studio. Craft, layer, and export sovereign visual art.
+        </p>
+        <div class="flex items-center justify-center gap-4">
+          <a class="px-6 py-3 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-medium text-sm shadow-md hover:shadow-fuchsia-500/25 transition-all inline-flex items-center gap-2" href="{% url 'canvas:studio' %}">
+            <span>🎨</span>
+            <span>New Collage</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Project Gallery Header -->
+      <div class="flex items-center justify-between mb-6">
+        <h2 class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Your Artworks</h2>
+        <span class="text-xs font-mono text-slate-500 dark:text-slate-400">{{ projects|length }} project{{ projects|length|pluralize }}</span>
+      </div>
+
+      <!-- Project Gallery Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        {% for project in projects %}
+          <a class="group p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 hover:border-fuchsia-500/50 shadow-sm hover:shadow-md transition-all flex flex-col justify-between" href="{% url 'canvas:studio_project' project.pk %}">
+            <div>
+              <div class="font-bold text-base text-slate-900 dark:text-white group-hover:text-fuchsia-600 dark:group-hover:text-fuchsia-400 transition-colors mb-1 truncate">
+                {{ project.title }}
+              </div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 font-mono mb-4">
+                {{ project.width }}×{{ project.height }} · {{ project.aspect_ratio }}
+              </div>
+            </div>
+            <div class="text-[11px] text-slate-400 dark:text-slate-500 font-mono flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/60">
+              <span>Updated</span>
+              <span>{{ project.updated_at|date:"M j, Y H:i" }}</span>
+            </div>
+          </a>
+        {% empty %}
+          <div class="col-span-full p-12 text-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 text-slate-500 dark:text-slate-400 bg-white/40 dark:bg-slate-900/40">
+            <span class="text-3xl mb-3 block">🖼️</span>
+            <p class="font-medium text-sm text-slate-600 dark:text-slate-400 mb-1">No projects yet</p>
+            <p class="text-xs text-slate-400 dark:text-slate-500 mb-4">Start your first multi-layer collage or sticker art.</p>
+            <a href="{% url 'canvas:studio' %}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-xs font-medium transition shadow-sm">
+              Create Artwork
+            </a>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
   </main>
+
   {% include "includes/_footer.html" %}
+  <script src="{% static 'js/theme.js' %}"></script>
 </body>
 </html>

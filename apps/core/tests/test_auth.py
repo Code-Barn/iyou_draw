@@ -227,8 +227,8 @@ class HeaderAndFooterTests(TestCase):
         self.assertContains(response, 'wss://relay.iyou.me')
         self.assertContains(response, '127.0.0.1:9001')
         self.assertContains(response, 'AGPL-3.0')
-        self.assertContains(response, '<body class="home flex flex-col min-h-screen bg-slate-950 text-white font-sans">')
-        self.assertContains(response, '<main class="flex-1 pt-20">')
+        self.assertContains(response, '<body class="home flex flex-col min-h-screen bg-slate-50 text-slate-900 dark:bg-[#080B11] dark:text-slate-100 font-sans transition-colors duration-200">')
+        self.assertContains(response, '<main class="flex-1 pt-12 pb-16 px-4 sm:px-6">')
 
     def test_studio_does_not_contain_footer(self):
         response = self.client.get(reverse("canvas:studio"))
