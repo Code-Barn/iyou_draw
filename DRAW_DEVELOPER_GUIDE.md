@@ -1,522 +1,220 @@
-# iyou_draw — Developer Guide & Canonical Reference
+# iyou_draw — Developer Guide & Canonical Architecture Reference
 
-Maintainer note: this document is the single source of truth for how iyou_draw
-is wired together. If you change a data contract, the manifest schema, or the
-canvas engine, update this file in the same commit.
+> **Single Source of Truth** for the architecture, authentication contracts, canvas engine, navigation mechanics, export pipelines, and sovereign ecosystem standards of `iyou_draw`.
+> See also: [`DEVELOPER_GUIDE.md`](./DEVELOPER_GUIDE.md)
 
 ---
 
-## 1. Project Profile
+## 1. System Architecture & Tech Stack
 
-### 1.1 Stack
+`iyou_draw` is a multi-layer collage, sovereign sticker art, vector illustration, and animated composition studio built for the Sovereign Mesh Ecosystem.
 
-| Layer        | Technology                                  | Role                                        |
-|--------------|---------------------------------------------|---------------------------------------------|
-| Backend      | Django 5.2 (`uv`-managed)                   | ORM, JSON APIs, page rendering              |
-| Package mgr  | `uv` (`pyproject.toml`, `uv.lock`)          | Locked, reproducible dependency graph       |
-| DB           | SQLite by default (`DATABASE_URL` overridable) | Persistence for `CanvasProject`           |
-| Image tools  | Pillow                                      | Backend image validation/processing (future thumbnails/export) |
-| Env config   | `django-environ` (`config/settings.py`)     | Reads `.env`, typed settings                |
-| Frontend     | Konva.js 9 (CDN, no build step)             | Canvas scene graph / composition engine     |
-| GIF decoding | `omggif` (bare `GifReader` global, CDN)     | Frame-accurate GIF → `ImageData` extraction |
-| Asset upload | Web Crypto API (SHA-256) + Blossom BUD-01 PUT (`blossom_uploader.js`) | Content-addressed asset hashing/upload, NIP-94 builder |
-| Animated export | `MediaRecorder` + `HTMLCanvasElement.captureStream` | WebM animated export of the live stage |
-| Drawing      | Canvas2D `globalCompositeOperation`         | Freehand brush / true eraser strokes        |
+| Subsystem | Technology | Architectural Role |
+| :--- | :--- | :--- |
+| **Backend Framework** | Django 5.2 (`uv`-managed) | ORM models, session auth, REST APIs, template hydration |
+| **Package Management** | `uv` (`pyproject.toml`, `uv.lock`) | Hermetic, reproducible Python environment |
+| **Database** | SQLite3 (default) / PostgreSQL | Persistence for `CanvasProject` records and user art |
+| **Image Processing** | Pillow (PIL) | Server-side image decoding, thumbnail inspection, header verification |
+| **Canvas Engine** | Konva.js 9.3 | Hardware-accelerated 2D scene graph, node transformations, event propagation |
+| **GIF Pipeline** | `omggif` (bare `GifReader`) | Frame-accurate animated GIF decoding into `ImageData` buffers |
+| **Media Export** | `MediaRecorder` + `HTMLCanvasElement.captureStream` | Client-side 1:1 native WebM animated recording |
+| **Asset Sovereignty** | Blossom (BUD-01 PUT) + Web Crypto SHA-256 | Content-addressed blob store and Nostr NIP-94 metadata export |
+| **CSS Architecture** | Tailwind CSS 3.4 CLI (Compiled) | Minified static stylesheet (`output.css`) complying with Ecosystem Rule 7 |
+| **Authentication** | OIDC Authorization Code Flow with PKCE | Secretless public client posture against Sovereign IDP (`https://iyou.me`) |
 
-Runtime requirements: Python ≥ 3.12, a modern browser with
-`requestAnimationFrame`, `Map`, `ImageData`, `fetch`, and Promises.
+---
 
-### 1.2 Repository layout
+## 2. Authentication & Identity Pipeline
 
+### 2.1 Secretless PKCE Authentication (`apps/core/auth_pkce.py`)
+`iyou_draw` operates as a sovereign public satellite client. In accordance with OAuth 2.1 and Sovereign Ecosystem specifications, client credentials do not use hardcoded or shared secrets.
+
+- **Backend Architecture**: `PKCEAuthenticationBackend` in `apps/core/auth_pkce.py` subclasses Django's `ModelBackend`:
+  ```python
+  class PKCEAuthenticationBackend(ModelBackend):
+      """OIDC Authorization Code Flow with PKCE for sovereign public clients."""
+  ```
+- **S256 Challenge & Verifier**:
+  - The authorization step generates a cryptographically random 64-character `code_verifier`.
+  - Computes `code_challenge = base64url(sha256(code_verifier))`.
+  - Persists `pkce_code_verifier` in the Django session during the redirect cycle.
+- **Token Exchange**:
+  - Exchange endpoint submits `grant_type="authorization_code"`, `code`, `redirect_uri`, `client_id`, and `code_verifier`.
+  - `client_secret` is omitted or empty.
+- **Canonical IDP Routing (`IDP_BASE_PUBLIC_URL`)**:
+  - Redirect URLs strictly target `settings.IDP_BASE_PUBLIC_URL` (`https://iyou.me`), preventing internal network leakage or malformed host loops.
+- **DID-Based User Provisioning**:
+  - Users authenticate with their Decentralized Identifier (`did:key:...`).
+  - `get_or_create_user(claims)` maps the `sub` claim to Django `User.username`.
+- **Sovereign Admin Elevation**:
+  - `evaluate_sovereign_admin_posture(user)` dynamically checks `settings.ADMIN_DID`.
+  - Sets `is_staff = True` and `is_superuser = True` without usable local passwords.
+- **Session & Cookie Isolation**:
+  - Sessions: `draw_sessionid`
+  - CSRF: `draw_csrftoken`
+  - Proxy header: `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` (Rule 1).
+
+---
+
+## 3. Canvas Navigation & Gesture Engine
+
+The canvas engine in `static/js/canvas_engine.js` delivers desktop and mobile touch parity with continuous panning, pinch-to-zoom, and floating dock clearance.
+
+### 3.1 Two-Finger Pan & Pinch-to-Zoom
+- **Multi-Touch Detection**: Touch listeners on `#workspace` check `e.touches.length === 2`:
+  - Midpoint Calculation:
+    $$\text{midX} = \frac{t_0.\text{clientX} + t_1.\text{clientX}}{2}, \quad \text{midY} = \frac{t_0.\text{clientY} + t_1.\text{clientY}}{2}$$
+  - Distance Delta:
+    $$\text{dist} = \sqrt{(t_1.\text{clientX} - t_0.\text{clientX})^2 + (t_1.\text{clientY} - t_0.\text{clientY})^2}$$
+  - **Pan**: Translates `workspace.scrollLeft -= dx` and `workspace.scrollTop -= dy`.
+  - **Zoom**: Multiplies current stage scale by $\text{factor} = \frac{\text{newDist}}{\text{prevDist}}$, anchored smoothly around `(midX, midY)`.
+  - In-flight brush strokes are cleanly aborted on multi-touch start via `cancelDraw()`.
+  - Single-finger touch (`e.touches.length === 1`) remains dedicated to drawing, selecting, and manipulating nodes.
+
+### 3.2 Desktop Panning Parity
+- **Spacebar + Drag**: Holding `Space` transforms the workspace cursor to `grab` / `grabbing`, dragging `workspace.scrollLeft` and `scrollTop` on mouse move.
+- **Middle-Click Drag**: Middle-mouse button (`e.button === 1`) drag operates identically.
+- Selection clearing is protected via `didPan` debouncing in `onStageClick`.
+
+### 3.3 Overscroll Freedom & Toolbar Clearance
+- `.canvas-stage-wrap` in `static/css/studio.css` maintains generous bottom padding:
+  ```css
+  .canvas-stage-wrap {
+    padding: 80px 100px 300px 100px;
+  }
+  ```
+- This 300px vertical buffer guarantees that a 9:16 portrait artboard can scroll upward well clear of the floating bottom dock (>160px clearance), eliminating tool obstruction.
+- `fitStage()` calculates viewport dimensions and centers the artboard cleanly while preserving vertical scroll freedom.
+
+---
+
+## 4. Immersive Story Mode
+
+Snapchat/Instagram-style full-bleed composing mode for vertical (9:16) creation.
+
+### 4.1 State Machine & HUD Collapse
+- **Activation**: Toggled via `#btn-story-mode` in the Topbar, `#btn-exit-story-mode` in the floating HUD, or `Escape`.
+- **Body Class**: Applies `.story-mode` to `document.body`.
+- **Top Chrome Collapse**: `header.topbar`, `header`, and `#sovereign-ecosystem-topbar` are set to `display: none !important`.
+- **Minimal Story HUD**: `#story-mode-hud` appears as a glassmorphic floating top pill (`z-index: 50`) providing `✕ Exit Story` and quick `Undo`/`Redo` buttons.
+- **Fullscreen API**: Automatically requests HTML5 Fullscreen on mobile devices ($\le 768\text{px}$).
+
+### 4.2 Right-Edge Vertical Floating Tool Rail
+- `#toolbar` / `.bottom-tool-dock` transitions from a bottom dock to a vertical floating rail along the right edge:
+  ```css
+  body.story-mode .bottom-tool-dock,
+  body.story-mode #toolbar {
+    top: 50% !important;
+    right: 12px !important;
+    transform: translateY(-50%) !important;
+    flex-direction: column !important;
+    border-radius: 9999px !important;
+    padding: 6px !important;
+    gap: 8px !important;
+  }
+  ```
+- Tool buttons collapse into 40×40px circular action icons with labels hidden (`.label { display: none !important; }`).
+- `fitStage()` automatically sets padding to `0px`, scaling 9:16 artboards edge-to-edge.
+
+---
+
+## 5. Media & Export Pipeline
+
+### 5.1 Isolated 1:1 Animated WebM Export (`exportAnimatedLoop`)
+To eliminate viewport scale distortions (where a live 70% zoom view previously stamped onto an un-cleared canvas), the export engine uses an isolated offscreen canvas:
+
+1. Allocates an offscreen recording canvas `recCanvas` matching the exact logical dimensions of the project (`canvasW` × `canvasH`, e.g. 1080×1920).
+2. Captures stream at 30 FPS: `recCanvas.captureStream(30)`.
+3. Detaches and hides transformer controls (`transformer.detach()`, `transformer.visible(false)`).
+4. Temporarily normalizes stage dimensions and scale to true 1:1:
+   ```javascript
+   stage.scale({ x: 1, y: 1 });
+   stage.position({ x: 0, y: 0 });
+   stage.width(canvasW);
+   stage.height(canvasH);
+   stage.batchDraw();
+   ```
+5. In the pump loop, clears the buffer before every frame:
+   ```javascript
+   recCtx.clearRect(0, 0, canvasW, canvasH);
+   var layerCanvas = stage.getLayers()[0].getCanvas()._canvas;
+   recCtx.drawImage(layerCanvas, 0, 0, canvasW, canvasH);
+   ```
+6. Upon recording completion or error, `cleanup()` restores original stage scale, position, dimensions, reattaches transformers, and re-renders.
+
+### 5.2 Server-Side Project Previews
+- **Endpoint**: `/canvas/api/projects/<pk>/preview.png`
+- **View**: `project_preview_image` in `apps/canvas/views.py` decodes the base64 thumbnail stored on `CanvasProject.thumbnail` and serves raw `image/png` or `image/jpeg` with `Cache-Control: public, max-age=86400`.
+- **Card Previews**: `templates/core/home.html` renders responsive cards (`aspect-[4/3]`) loading artwork previews with lazy loading and fallback placeholders.
+
+---
+
+## 6. Static Asset Compilation (Ecosystem Rule 7)
+
+`iyou_draw` strictly complies with **Sovereign Ecosystem Rule 7 (Elimination of Runtime CSS Compilers)**. Runtime compiler scripts like `https://cdn.tailwindcss.com` are completely barred.
+
+### 6.1 Asset Pipeline Configuration
+- **Source**: `static/css/input.css` contains `@tailwind base; @tailwind components; @tailwind utilities;`.
+- **Tailwind Config**: `tailwind.config.js` configured with `darkMode: 'class'`, content scanning across templates, JS, and Python views, and the ecosystem fuchsia palette.
+- **Compiled Target**: Minified standalone stylesheet `static/css/output.css` (33KB).
+- **Build Scripts** (`package.json`):
+  ```bash
+  # Compile static output
+  npm run build:css
+  # or
+  npx tailwindcss -i ./static/css/input.css -o ./static/css/output.css --minify
+
+  # Watch mode during UI development
+  npm run watch:css
+  ```
+
+### 6.2 Mobile Form Field Auto-Zoom Prevention
+iOS Safari automatically zooms into the document when any form input has a computed `font-size < 16px`. In `static/css/studio.css`:
+```css
+.studio input,
+.studio textarea,
+.studio select,
+#canvas-text-editor,
+.text-tool-input {
+  font-size: 16px !important;
+  touch-action: manipulation;
+}
 ```
-iyou_draw/
-├── manage.py                Django management entrypoint
-├── pyproject.toml           uv project (package = false), deps: django, pillow, django-environ
-├── uv.lock                  Lockfile (generated by uv)
-├── config/
-│   ├── settings.py          Settings; inserts apps/ onto sys.path
-│   ├── urls.py              Root URLconf
-│   ├── wsgi.py / asgi.py    Server entrypoints
-├── apps/
-│   ├── __init__.py
-│   ├── core/                Home page, project listing
-│   │   ├── apps.py  views.py  urls.py
-│   └── canvas/              The studio domain
-│       ├── apps.py  models.py  views.py  urls.py  admin.py
-│       └── migrations/0001_initial.py
-├── templates/
-│   ├── core/home.html
-│   └── canvas/studio.html   The full Studio UI shell
-├── static/
-│   ├── css/studio.css       Dark high-contrast theme, layout, checkerboard
-│   └── js/
-│       ├── canvas_engine.js  Konva engine + manifest serializer (single IIFE)
-│       └── blossom_uploader.js  Blossom BUD-01 SHA-256 hashing + PUT uploads, NIP-94 builder
-├── AGENT.md                 Repository rules & canvas design patterns (short form)
-├── TODO.md                  Roadmap & milestones
-└── DRAW_DEVELOPER_GUIDE.md  This document
+All studio templates lock viewport scale:
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 ```
 
-`config/settings.py` inserts `BASE_DIR / "apps"` into `sys.path`, so apps are
-imported by bare name: `core` and `canvas`.
+---
 
-### 1.3 Quickstart
+## 7. URL Routing & API Contracts
+
+| Method | Path Pattern | Name | Handler View | Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/` | `core:home` | `core.views.home` | Sovereign home gallery & authenticated project feed |
+| `GET` | `/canvas/studio/` | `canvas:studio` | `canvas.views.studio` | Clean studio workspace for new collages |
+| `GET` | `/canvas/studio/<pk>/` | `canvas:studio_project`| `canvas.views.studio` | Studio workspace loading existing project |
+| `POST` | `/canvas/api/projects/save/?` | `canvas:project_save` | `canvas.views.project_save` | Dual trailing-slash/slashless save API |
+| `GET` | `/canvas/api/projects/<pk>/` | `canvas:project_detail`| `canvas.views.project_detail` | Project manifest JSON payload |
+| `GET` | `/canvas/api/projects/<pk>/preview.png` | `canvas:project_preview` | `canvas.views.project_preview_image` | Binary image preview thumbnail |
+| `GET` | `/canvas/api/stickers/baba/` | `canvas:stickers_catalog` | `canvas.views.stickers_catalog` | Starter stickers catalog manifest |
+| `GET` | `/oidc/authenticate/` | `oidc_authentication_init` | `apps.core.auth_pkce.oidc_init` | PKCE authentication challenge initiator |
+| `GET` | `/oidc/callback/` | `oidc_authentication_callback` | `apps.core.auth_pkce.oidc_callback` | Authorization code verifier exchange |
+| `GET/POST` | `/oidc/logout/` | `oidc_logout` | `apps.core.auth_pkce.oidc_logout` | Session teardown & home redirection |
+
+---
+
+## 8. Verification & Test Suite
+
+Run system checks and the full automated test suite using `uv`:
 
 ```bash
-uv sync
-.venv/bin/python manage.py migrate
-.venv/bin/python manage.py runserver
-# open http://127.0.0.1:8000/  → studio at /canvas/studio/
+# 1. Verify Django configuration and model checks (0 issues)
+uv run python manage.py check
+
+# 2. Run all unit tests (42 tests, green)
+uv run python manage.py test
+
+# 3. Verify static CSS compilation (zero runtime CDN)
+npm run build:css
 ```
-
-Settings defaults: `DEBUG=True`, `ALLOWED_HOSTS=["*"]`, SQLite at
-`BASE_DIR/db.sqlite3`. Override any of these via a `.env` file
-(`DATABASE_URL=postgres://…`, `DEBUG=false`, `SECRET_KEY=…`).
-
-### 1.4 URL map
-
-| Method | Path                                | View                | Purpose                          |
-|--------|-------------------------------------|---------------------|----------------------------------|
-| GET    | `/`                                 | `core.views.home`   | Project listing                  |
-| GET    | `/canvas/studio/`                   | `canvas.views.studio` | New-collage studio            |
-| GET    | `/canvas/studio/<int:pk>/`          | `canvas.views.studio` | Open existing project         |
-| POST   | `/canvas/api/projects/save/`        | `canvas.views.project_save` | Create/update project   |
-| GET    | `/canvas/api/projects/<int:pk>/`    | `canvas.views.project_detail` | Fetch project as JSON |
-| GET    | `/admin/`                           | Django admin        | Model admin (`CanvasProjectAdmin`) |
-
-Save is CSRF-protected (`X-CSRFToken` header). The template embeds the token
-via a hidden `<form>{% csrf_token %}</form>` — never put `{% csrf_token %}`
-inside an attribute (it renders a full `<input>` element and will break HTML).
-
----
-
-## 2. Data Contracts
-
-### 2.1 `CanvasProject` — Django model
-
-Defined in `apps/canvas/models.py`.
-
-| Field            | Type                     | Default               | Notes                              |
-|------------------|--------------------------|-----------------------|------------------------------------|
-| `title`          | `CharField(200)`         | `"Untitled Collage"`  |                                   |
-| `width`          | `PositiveIntegerField`   | `1080`                | Canvas logical width (px)          |
-| `height`         | `PositiveIntegerField`   | `1920`                | Canvas logical height (px)         |
-| `aspect_ratio`   | `CharField(16)`          | `"9:16"`              | `w:h` string or `"custom"` marker  |
-| `manifest_data`  | `JSONField(default=dict, blank=True)` | `{}`     | Full Konva/JSON layer tree (2.2)   |
-| `created_at`     | `DateTimeField(auto_now_add=True)` | —            |                                   |
-| `updated_at`     | `DateTimeField(auto_now=True)`      | —            | Ordering key (`ordering=["-updated_at"]`) |
-
-Rules enforced by `canvas.views.project_save`:
-- `title` truncated to 200 chars; `width`/`height` must be positive integers.
-- POSTing an existing `id` **updates** that row (idempotent create-or-update).
-- `manifest_data` is stored verbatim from the client (the client is the source
-  of truth for composition; the server does not reinterpret it yet).
-- The request body must be a JSON **object**; malformed JSON, non-object JSON,
-  or invalid dimensions return HTTP 400 without creating a row.
-
-Save response (`200 OK`):
-
-```json
-{
-  "status": "ok",
-  "project_id": 42,
-  "title": "Untitled Collage",
-  "updated_at": "2026-08-12T12:00:00Z"
-}
-```
-
-The client stores `project_id` for subsequent saves (the same row is updated
-on later POSTs).
-
-### 2.2 JSON Manifest Tree Specification
-
-`manifest_data` is produced by `buildManifest()` in `canvas_engine.js` and
-embedded into the page with Django's `|json_script:"project-manifest"` filter
-(safe, valid JSON, `</script>`-escaped). The engine hydrates from that inline
-script on load — no second fetch required.
-
-Top-level shape:
-
-```jsonc
-{
-  "version": 1,
-  "canvas": {
-    "width": 1080,
-    "height": 1920,
-    "aspectRatio": "9:16"
-  },
-  "layers": [
-    {
-      "id": "node-1",
-      "type": "text",
-      "name": "Text",
-      "visible": true,
-      "locked": false,
-      "x": 100, "y": 100, "width": null,
-      "rotation": 0, "scaleX": 1, "scaleY": 1, "opacity": 1,
-      "text": "Double-click to edit",
-      "fontSize": 64, "fontFamily": "Helvetica, Arial, sans-serif",
-      "fontStyle": null, "fontVariant": null, "fill": "#ffffff",
-      "align": null, "stroke": null, "lineHeight": null,
-      "letterSpacing": null, "padding": null, "wrap": null
-    }
-  ]
-}
-```
-
-#### 2.2.1 Layer ordering — Z-index contract
-
-The `layers` array is **top-first**: `layers[0]` is the visually topmost node,
-`layers[layers.length-1]` is the bottom. Konva `zIndex` is assigned
-bottom-first by `reapplyZOrder()` (iterate `layers` in reverse, assign
-`zIndex` ascending), so array index 0 always maps to the highest zIndex.
-
-#### 2.2.2 Common layer fields (all types)
-
-`id`, `type`, `name`, `visible`, `locked`, plus the base transform set:
-`x, y, width, height, rotation, scaleX, scaleY, opacity`.
-
-`id` is a stable engine-generated string (`node-<n>`); it links the Konva node,
-the `layerMap` registry, the right-hand Layers panel, and the GIF runtime map.
-`visible` maps to `node.visible()`. `locked` sets `node.draggable(false)` and
-blocks selection.
-
-#### 2.2.3 Type-specific fields
-
-| `type`  | Konva class | Extra fields                                                            |
-|---------|-------------|-------------------------------------------------------------------------|
-| `text`  | `Text`      | `text, fontSize, fontFamily, fontStyle, fontVariant, fill, align, stroke, lineHeight, letterSpacing, padding, wrap` |
-| `shape` | `Rect`/`Circle`/`Star`/`Arrow`/`Path` | `shapeType` (`rect\|circle\|star\|arrow\|bubble`), `fill, stroke, strokeWidth, shadowColor, shadowOpacity, shadowBlur, shadowOffsetX, shadowOffsetY` + per-type: `cornerRadius` (rect), `radius` (circle), `numPoints/innerRadius/outerRadius` (star), `points/pointerLength/pointerWidth` (arrow), `data` (bubble) |
-| `line`  | `Line`      | `points: [x0,y0,x1,y1,…], stroke, strokeWidth, lineCap, lineJoin, globalCompositeOperation, shadowColor, shadowBlur` |
-| `image` | `Image`     | `src` (data URL **or** Blossom CDN URL), `mime`, `sha256`, `naturalW`, `naturalH` |
-| `gif`   | `Image`     | `src` (Blossom CDN URL when Blossom-backed), `frames: [dataURL,…]` (empty when Blossom-backed), `delays: [ms,…]`, `gifW`, `gifH`, `mime`, `sha256`, `naturalW`, `naturalH` |
-| `video` | `Image`     | `src` (data URL **or** Blossom CDN URL), `mime`, `sha256`, `naturalW`, `naturalH`, `muted`, `volume` |
-
-#### 2.2.4 `gif` frame-state object (runtime, not persisted)
-
-Each live GIF node keeps a runtime record in the `gifs` `Map` (keyed by layer
-`id`):
-
-```js
-{
-  frames: [
-    { imgData: ImageData, delay: 120, dataUrl: "data:image/png;base64,…" }
-  ],
-  index: 0,            // current frame index
-  lastUpdate: 0,       // performance.now() timestamp of last blit
-  canvas: <HTMLCanvasElement>,  // offscreen frame buffer shown by the node
-  ctx: <CanvasRenderingContext2D>,
-  node: <Konva.Image>,
-  parsed: true         // false until omggif decode succeeds
-}
-```
-
-`dataUrl` is the serialized form persisted in the manifest; `imgData` is the
-in-memory form blitted by the render loop. The persisted `gifW`/`gifH` are the
-decoded bitmap dimensions (before Konva `width`/`height` scaling).
-
----
-
-## 3. Canvas Architecture
-
-All client-side engine logic lives in `static/js/canvas_engine.js`, an
-ES5-style IIFE (no modules, no build step). Global state is deliberately
-module-local. `static/js/blossom_uploader.js` is a separate small IIFE that
-exposes `window.BlossomUploader` (SHA-256 hashing, Blossom PUT uploads, NIP-94
-builder) — see §3.10.
-
-### 3.1 Stage setup — `Konva.Stage` → `Konva.Layer`
-
-```
-workspace (#workspace, flex-centering, overflow:auto)
-└── stage-wrap (#stage-wrap)
-    └── canvas-host (#canvas-host, checkerboard CSS background = transparency)
-        └── Konva.Stage { container: host, width, height }
-            └── Konva.Layer            // single layer holds every drawable
-                ├── ...drawable nodes  (Text / Rect / Line / Image)
-                └── Konva.Transformer  // shared selection/transform widget
-```
-
-- **One stage, one layer.** The checkerboard transparency illusion is pure CSS
-  on `#canvas-host`; the Konva canvas itself stays transparent.
-- **One shared `Konva.Transformer`** with 8 resize anchors + rotation. It is
-  always kept above content via `transformer.moveToTop()` after any z-order
-  change. It attaches to exactly one node at a time.
-- **Selection:** stage `click` → `stage.getIntersection(stagePointer())` →
-  `selectNode(id)` attaches the transformer. Clicking empty space →
-  `deselect()`. Locked nodes can't be selected or dragged.
-- **Double-click:** on a `Text` node re-opens inline editing; on empty canvas
-  creates a new text node at the pointer and immediately edits it.
-- The Layers panel is rendered from the `layers` array (top-first) and is the
-  only place that mutates ordering/lock/visibility/delete.
-
-### 3.2 Layer registry & ordering
-
-- `layerMap: Map<id, {id,type,name,visible,locked,node}>` — node lookup.
-- `layers: Array<{…}>` — top-first order = single source of truth for the panel
-  and for `buildManifest()`.
-- `addEntry(type, name, node)` registers, `layers.unshift()`, `moveToTop()`.
-- `moveLayer(id, dir)` swaps array entries, then `reapplyZOrder()` assigns
-  Konva zIndexes bottom-first. `removeEntry(id)` destroys the node and prunes
-  both registries (also stops the GIF loop if the last GIF is removed).
-
-### 3.3 Multi-GIF frame-loop rendering (`requestAnimationFrame` + `omggif`)
-
-Pipeline: file → `FileReader.readAsDataURL` + `file.arrayBuffer()` →
-`new GifReader(buffer)` (bare browser global from the `omggif.js` CDN script)
-→ per-frame `decodeAndBlitFrameRGBA` → `ImageData` → offscreen `<canvas>`.
-
-Key facts:
-
-- `omggif` ships as CommonJS; in a browser `<script>` tag its top-level
-  `function GifReader` / `function GifWriter` become **bare globals**.
-  Use `new GifReader(...)`, never `omggif.GifReader` (that global does not
-  exist). See `parseGif()`.
-- `parseGif()` decodes every frame eagerly and pre-serializes each frame to a
-  data URL (this data URL is what survives round-tripping through
-  `manifest_data`). Failure to parse degrades gracefully to a static first
-  frame (the GIF is treated like an `image`).
-- One persistent RAF loop drives ALL GIFs:
-
-```js
-function tick(t) {
-  var dirty = false;
-  gifs.forEach(function (g) {
-    if (!g.parsed || !g.frames || !g.frames.length) return;
-    var guard = 0;
-    while (t - g.lastUpdate >= g.frames[g.index].delay && guard < g.frames.length) {
-      g.lastUpdate += g.frames[g.index].delay;
-      g.index = (g.index + 1) % g.frames.length;
-      guard++;                       // guard prevents multi-frame runaway
-    }
-    if (guard > 0) {
-      g.ctx.putImageData(g.frames[g.index].imgData, 0, 0);  // blit to frame buffer
-      dirty = true;
-    }
-  });
-  if (dirty) layer.batchDraw();      // single Konva redraw per tick
-  rafId = requestAnimationFrame(tick);
-}
-```
-
-- The loop is started lazily on first GIF (`rafId === null`) and cancelled when
-  the last GIF is removed — zero idle cost.
-- `delay` comes from omggif `frameInfo(i).delay` (in 1/100 s) × 10 → ms,
-  defaulting to 100 ms.
-- A `Konva.Image` whose `image` is the offscreen `<canvas>` displays the
-  current frame; `batchDraw()` re-samples the canvas each frame.
-
-### 3.4 Freehand pen / eraser engine (`globalCompositeOperation`)
-
-Both tools are `Konva.Line` nodes on the shared layer:
-
-| Tool    | `globalCompositeOperation` | Stroke                   | Width                 |
-|---------|----------------------------|--------------------------|-----------------------|
-| Brush   | `source-over`              | `brushColor` (`#ffffff`) | `brushSize` (6)       |
-| Eraser  | `destination-out`          | any (`#000000`)          | `brushSize * 3`       |
-
-Flow: `stage mousedown` → `startDraw()` creates the Line with an initial point;
-`mousemove` → `moveDraw()` appends `[x,y]` to `points` and `batchDraw()`s;
-`mouseup` → `endDraw()` finalizes (guarantees ≥ 2 points) and registers the
-stroke as a layer entry (`name`: "Brush" or "Eraser").
-
-Because erasing uses `destination-out`, it **destroys pixels beneath it** on the
-shared layer — this is true erasing, and it survives PNG export as transparent
-pixels. Brush strokes and eraser strokes are both persisted as `line` layers,
-so they can be locked/hidden/deleted like any other object.
-
-### 3.5 Dynamic stage scaling & aspect-ratio switching
-
-Presets in `PRESETS` (`9:16` → 1080×1920, `1:1` → 1080×1080,
-`16:9` → 1920×1080); "Custom" applies any 16–8192 px pair.
-
-- `applyCanvasSize(w, h)` sets `stage.width/height`, resizes `#canvas-host` to
-  the logical pixel size (1 CSS px = 1 logical px), recomputes
-  `aspectRatio` via GCD, then fits.
-- `fitStage()` computes a fit scale `min(wsW/canvasW, wsH/canvasH) - 32px pad`,
-  clamped to `[0.05, 3]`, and centers the stage in the host.
-- `zoomBy(factor, point?)` scales around an anchor point, clamped to
-  `[0.05, 8]`. Wheel on the workspace zooms about the cursor; buttons zoom
-  about the host center; "Fit" resets.
-- Transform note: `stage.getPointerPosition()` already returns stage-local
-  coordinates (transform-inverted), so pointer math is unchanged by zoom.
-
-### 3.6 Serialization / hydration round-trip
-
-- **Save:** `saveProject()` POSTs `{id, title, width, height, aspect_ratio,
-  manifest_data: buildManifest()}` to `/canvas/api/projects/save/` with the
-  CSRF cookie header. The server persists and responds
-  `{"status": "ok", "project_id": …}`; the client stores that `project_id` for
-  the next save.
-- **Load:** the studio template embeds the manifest with
-  `|json_script:"project-manifest"`. `loadProject()` parses that inline JSON
-  and calls `restoreManifest()` — no fetch round-trip. `restoreManifest()`
-  reverses the top-first layer array (add bottom-first), rebuilds each node via
-  `createNodeFromAttrs()` (images re-hydrated from `src` data URL, GIFs from
-  per-frame data URLs), then reapplies z-order and re-renders the panel.
-- **Export JSON:** `exportJson()` downloads `buildManifest()` as a file.
-- **Export PNG:** `exportPng()` renders `stage.toDataURL()` at exactly
-  `canvasW × canvasH` (independent of current zoom).
-
-### 3.7 Text editing
-
-Double-click or the Text tool opens a fixed-position `<textarea>` overlay that
-mirrors the node's font/fill and position (computed from
-`node.getAbsolutePosition()` × `stage.scaleX()` + `stage.x()`/host offset).
-`input` updates the node live; `Enter` (no Shift) or `Escape` commits; blur
-commits as well.
-
-### 3.8 Shapes & stickers
-
-- **Shapes** — `addShape(type)` maps a short name to a Konva primitive
-  (`rect` → `Rect`, `circle` → `Circle`, `star` → `Star`, `arrow` → `Arrow`,
-  `bubble` → `Path` with a hardcoded speech-bubble `data` path). Each node is
-  registered as a `shape` layer entry carrying `shapeType`. `createShapeNode()`
-  stamps a fresh node with the current `SHAPE_STYLES` (fill/stroke/width/shadows)
-  and centers it on the canvas.
-- **Stickers** — `addSticker(key)` looks up `STICKERS[key]`, encodes the
-  hand-authored SVG as a data URL, and loads it through the normal image path
-  (`addImageNode`) so stickers are plain `image` layers.
-- **Styling** — `applyShapeStyle()` syncs `fill`/`stroke`/`strokeWidth` from the
-  shape toolbar onto the selected shape; arrow fill is mirrored to stroke so the
-  pointer stays visible.
-- **UI** — the Shapes tool toggles `#shapes-panel` (shape grid + sticker grid).
-  The `shape-toolbar` (`st-fill`, `st-stroke`, `st-stroke-width`) only shows
-  while a shape is selected.
-
-### 3.9 Video base layer
-
-`addVideoBaseLayer(fileOrUrl)`:
-- A `<video>` element is created with `loop`, `muted`, `playsinline`,
-  `crossOrigin="anonymous"`, fed from a data URL (files are read via
-  `FileReader`).
-- A `Konva.Image` bound to the video element fills the whole canvas
-  (`x/y = 0`, `width/height = canvasW/H`) and is `moveToBottom()` so it behaves
-  as a full-canvas base layer beneath everything else. It is non-draggable and
-  `listening: false` (never intercepts pointer events).
-- `loadeddata` → record `naturalW/H`, kick off muted autoplay; the `play` event
-  starts the shared rAF loop (`rafId`), and each `tick()` redraws the layer so
-  new video frames are sampled (`batchDraw()`).
-- Entries are registered as `video` layers and tracked in the `videos` `Map`
-  so `purgeAllNodes()` can pause/detach them.
-- **Video toolbar** (`#video-toolbar`) appears on selection: play/pause, mute/
-  unmute, and replace-video (re-runs the add flow against the existing entry).
-- Videos are serialized like images: `src` (Blossom CDN URL when available,
-  else the data URL), `mime`, `sha256`, `naturalW/H`, `muted`, `volume`.
-
-### 3.10 Blossom BUD-01 asset hashing & upload
-
-`static/js/blossom_uploader.js` (global `window.BlossomUploader`):
-
-- `sha256Hex(buffer)` — Web Crypto SHA-256 over the raw file bytes.
-- `upload(buffer, mime, filename)` — computes the digest, derives an extension
-  (`extFor`), then `PUT`s the bytes to the first reachable endpoint
-  (`https://cdn.iyou.me/upload`, falling back to `http://127.0.0.1:9002/upload`),
-  sending `X-Blossom-SHA-256`. Success yields a content-addressed URL of the
-  form `<origin>/<sha256>.<ext>`.
-- `buildNip94(media)` — pure builder for a Nostr **kind:1063** media event with
-  tags `url`, `x` (sha256), `m`, `dim`, `alt`, `size` and empty
-  `pubkey`/`id`/`sig` placeholders (unsigned).
-- **Engine wiring** — `attachBlossom(entry, file, buffer)` fires on every image/
-  GIF/video add and on video replace; it uploads in the background and stores the
-  result on the layer entry (`entry.blossom = {sha256, url, mime, size}`),
-  downgrading gracefully to `null` on failure. `saveProject()` awaits
-  `pendingBlossomReady(8000)` (race of `Promise.allSettled` vs. timeout) so the
-  manifest can include Blossom URLs. When a GIF is Blossom-backed, `frames[]`
-  is serialized as `[]` to avoid base64 bloat.
-- **NIP-94 modal** — the Share button (`#btn-nip94`) opens `#nip94-modal`,
-  builds the event for the selected media via `buildNip94`, and lets the user
-  copy the unsigned JSON (`#nip94-copy`) for signing elsewhere.
-
-### 3.11 Undo / redo (snapshot history)
-
-- `pushHistory()` snapshots the whole composition via `snapshotState()`
-  (a serialized `buildManifest()` string), skips no-op snapshots by comparing
-  against the current stack top, truncates any redo tail, and caps the stack at
-  `HISTORY_DEPTH`.
-- Snapshot points are pushed *before* each mutation: add/remove/reorder, text
-  and shape/style toolbar changes, and the drag/transform **end** events
-  (`dragend`, `transformend`) so gestures collapse to a single step rather than
-  one snapshot per pointer move.
-- `undo()`/`redo()` move the index and `applyHistoryState()`, which disables
-  recording, calls `purgeAllNodes()` and `restoreManifest(JSON.parse(serialized))`
-  (the full build/teardown path), then re-enables recording.
-- Keyboard: `Ctrl/Cmd+Z` undo, `Ctrl/Cmd+Shift+Z` and `Ctrl/Cmd+Y` redo,
-  `Delete`/`Backspace` deletes the selected layer (select tool only). Inputs
-  (INPUT/TEXTAREA/SELECT) are excluded so typing never triggers history.
-
-### 3.12 WebM animated export (`MediaRecorder`)
-
-`exportAnimatedLoop()` records a short WebM of the live stage:
-
-- Picks the first supported mime type from
-  `["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]`
-  (`recorderMime()`); degrades with a badge if `MediaRecorder`/`captureStream`
-  are unavailable.
-- Renders `stage.toCanvas()`, starts a `captureStream(30)` pump that re-copies
-  the stage's content canvas every frame, and records at
-  `videoBitsPerSecond: 10_000_000` for `RECORD_DURATION` ms.
-- The transformer is detached during capture and re-attached afterwards
-  (`restoreTransformerAfterRecording`); a progress badge shows the render %;
-  the resulting blob downloads as `iyou_draw_export_<timestamp>.webm`.
-- Caveat: exported video reflects the live canvas (and any base video layer),
-  so tainted images would silently export transparent pixels.
-
----
-
-## 4. Operational notes
-
-- `python manage.py check` must stay clean (CI gate).
-- Add browser libraries via CDN `<script>` in `studio.html` — the frontend has
-  **no bundler**. New globals must be browser-global, not CommonJS/ESM.
-- Do not store uploaded binaries on disk: images/GIFs/videos are serialized
-  into `manifest_data` as data URLs, **and** concurrently hashed and uploaded to
-  the Blossom endpoint (`attachBlossom`) so manifests carry a content-addressed
-  `src` URL + `sha256`. If the Blossom upload fails, the data URL remains the
-  source of truth (graceful degradation). Blossom-backed GIFs drop `frames[]`
-  to avoid base64 bloat.
-- The Blossom CDN (`cdn.iyou.me`) may be unreachable in dev; the uploader
-  falls back to `http://127.0.0.1:9002/upload`. NIP-94 events built in the
-  Share modal are **unsigned** — a NIP-07 signer integration is still pending
-  (see TODO.md).
-- Keep the manifest schema bump-safe: `version` is reserved for migration
-  logic in `restoreManifest()`.
-
----
-
-## 5. Testing
-
-Run the full backend suite and the system check:
-
-```bash
-.venv/bin/python manage.py test apps.canvas
-.venv/bin/python manage.py check
-uv run ruff check apps/canvas/
-```
-
-### 5.1 Unit test matrix (`apps/canvas/tests/`)
-
-| File          | Test class                | Case                                          | Asserts                                          |
-|---------------|---------------------------|-----------------------------------------------|--------------------------------------------------|
-| `test_models.py` | `CanvasProjectModelTests` | `test_default_values`                       | defaults: title "Untitled Collage", 1080×1920, "9:16", `manifest_data == {}` |
-|               |                           | `test_str_representation`                   | `str()` returns the title / default title        |
-|               |                           | `test_save_persists_manifest`               | create with manifest → row round-trips `layers`  |
-|               |                           | `test_ordering_newest_first`                | `ordering=["-updated_at"]` returns newest first  |
-| `test_views.py`  | `StudioViewTests`        | `test_studio_returns_200`                   | GET `/canvas/studio/` → 200, template used, `project is None` |
-|               |                           | `test_studio_passes_manifest_to_context`    | GET `/canvas/studio/<pk>/` → 200, context project carries manifest |
-|               |                           | `test_studio_404_for_missing_project`       | unknown pk → 404                                 |
-|               | `ProjectSaveTests`       | `test_save_creates_project`                 | POST valid → 200, `{"status":"ok","project_id":…}`, row + manifest persisted |
-|               |                           | `test_save_updates_existing_project`        | POST with `id` → same row updated, count still 1 |
-|               |                           | `test_save_defaults_title_and_manifest`     | missing title/manifest → defaults applied        |
-|               |                           | `test_save_rejects_invalid_json`            | `"not json {{{"` → 400, no row created          |
-|               |                           | `test_save_rejects_empty_body`              | empty body → 400                                 |
-|               |                           | `test_save_rejects_non_object_json`         | JSON array payload → 400                         |
-|               |                           | `test_save_rejects_bad_dimensions`          | non-int / non-positive width,height → 400        |
-|               | `ProjectDetailTests`     | `test_detail_returns_stored_manifest`       | GET `/canvas/api/projects/<pk>/` → 200, echo of `manifest_data`, dims, ratio |
-|               |                           | `test_detail_404_for_missing_project`       | unknown pk → 404                                 |
-
-Coverage: model defaults/str/ordering, studio render + context, save
-create-or-update + response contract, graceful 400 rejection paths, and the
-detail echo endpoint. Frontend behavior (canvas engine, GIF/video/blossom) is
-covered by the CDP scripts (`iyou_cdp.mjs`, `iyou_video_cdp.mjs`,
-`iyou_blossom_cdp.mjs`) — see AGENT.md.
