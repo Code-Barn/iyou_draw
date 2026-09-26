@@ -42,8 +42,8 @@
     <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/logo.png' %}">
     <meta name="twitter:card" content="summary_large_image">
   {% endif %}
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
   <link rel="stylesheet" href="{% static 'css/studio.css' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
   {% include "includes/_tailwind_safe_init.html" %}
   <form hidden>{% csrf_token %}</form>
 </head>

@@ -163,6 +163,8 @@ class FaviconAndPWATests(TestCase):
             self.assertContains(response, 'rel="manifest"')
             self.assertContains(response, 'href="/static/manifest.json"')
             self.assertContains(response, '<meta name="theme-color" content="#c026d3">')
+            self.assertContains(response, 'href="/static/css/output.css"')
+            self.assertNotContains(response, "cdn.tailwindcss.com")
 
 
 class HeaderAndFooterTests(TestCase):

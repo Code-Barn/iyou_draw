@@ -67,3 +67,7 @@ Thumbs.db
 
 # ---- Editor backups ----
 *.bak
+
+# ---- Node ----
+node_modules/
+package-lock.json
