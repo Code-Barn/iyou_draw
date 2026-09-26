@@ -1821,6 +1821,11 @@ body.story-mode .canvas-stage-wrap {
   padding: 0 !important;
   width: 100vw !important;
   height: 100vh !important;
+  /* The full-bleed wrapper has no auto margins left, so center the artboard
+     explicitly instead of letting it hug the left edge. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 body.story-mode #workspace {
@@ -1845,6 +1850,21 @@ body.story-mode #toolbar {
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5) !important;
   gap: 8px !important;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  transition:
+    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    left 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    right 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 0s;
+}
+
+body.story-mode #toolbar::-webkit-scrollbar {
+  display: none;
 }
 
 body.story-mode .tool-btn {
@@ -1854,6 +1874,102 @@ body.story-mode .tool-btn {
 }
 
 body.story-mode .tool-btn .label {
+  display: none !important;
+}
+
+/* ---------- Story Mode Tool Rail Collapse & Edge Docking ---------- */
+body.story-mode .story-only {
+  display: flex !important;
+}
+
+/* Left vs Right Edge Docking */
+body.story-mode.dock-left #toolbar {
+  left: 12px !important;
+  right: auto !important;
+}
+body.story-mode.dock-right #toolbar {
+  right: 12px !important;
+  left: auto !important;
+}
+
+/* Story rail controls (collapse + edge flip) */
+body.story-mode #btn-dock-collapse,
+body.story-mode #btn-dock-side {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+body.story-mode #btn-dock-collapse:hover,
+body.story-mode #btn-dock-side:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+body.story-mode #btn-dock-collapse:active,
+body.story-mode #btn-dock-side:active {
+  transform: scale(0.92);
+}
+
+/* Collapsed State: Hide Full Rail, Show Edge Bubble */
+body.story-mode.dock-collapsed #toolbar {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-50%) scale(0.85) !important;
+  transition:
+    opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 0.18s;
+}
+
+#btn-dock-bubble {
+  display: none !important;
+}
+
+body.story-mode.dock-collapsed #btn-dock-bubble {
+  display: flex !important;
+}
+
+/* Edge Bubble Placement */
+body.story-mode.dock-left #btn-dock-bubble {
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+body.story-mode.dock-right #btn-dock-bubble {
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+body.story-mode #btn-dock-bubble:hover {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+/* ---------- Contextual Z-Order Selection Chips ---------- */
+#selection-zorder-chips {
+  display: none !important;
+  left: 50%;
+  top: 56px;
+  transform: translateX(-50%);
+  will-change: left, top;
+}
+
+#selection-zorder-chips.visible {
+  display: flex !important;
+}
+
+#selection-zorder-chips[hidden] {
   display: none !important;
 }
 

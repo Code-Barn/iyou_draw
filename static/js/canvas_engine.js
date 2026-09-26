@@ -202,6 +202,19 @@
   var videoFileInput = document.getElementById("video-file-input");
   var toolVideo = document.getElementById("tool-video");
 
+  // Story Mode tool rail: collapse / edge docking
+  var btnDockCollapse = document.getElementById("btn-dock-collapse");
+  var btnDockBubble = document.getElementById("btn-dock-bubble");
+  var btnDockSide = document.getElementById("btn-dock-side");
+  var dockSideIcon = document.getElementById("dock-side-icon");
+  var dockCollapseIcon = document.getElementById("dock-collapse-icon");
+
+  // Story Mode contextual z-order nudges
+  var zOrderChips = document.getElementById("selection-zorder-chips");
+  var btnZOrderUp = document.getElementById("btn-zorder-up");
+  var btnZOrderDown = document.getElementById("btn-zorder-down");
+  var zOrderRafId = null;
+
   var projectId = body.dataset.projectId || null;
   var projectTitle = body.dataset.projectTitle || "Untitled Collage";
   var canvasW = parseInt(body.dataset.projectWidth, 10) || 1080;
@@ -287,6 +300,7 @@
     stage.position({ x: 0, y: 0 });
     stage.batchDraw();
     updateZoomLabel();
+    scheduleZOrderChips();
   }
 
   function applyCanvasSize(w, h) {
@@ -412,6 +426,7 @@
     layoutPill(node);
     renderLayers();
     pushHistory();
+    syncZOrderChips();
     return entry;
   }
 
@@ -451,6 +466,7 @@
     layers = layers.filter(function (e) { return e.id !== id; });
     hideVideoToolbar();
     renderLayers();
+    syncZOrderChips();
   }
 
   function entryText(entry) {
@@ -636,6 +652,7 @@
     layer.batchDraw();
     renderLayers();
     updateContextualShelf();
+    syncZOrderChips();
   }
 
   function deselect(skipRender) {
@@ -645,6 +662,7 @@
       selectedId = null;
       if (!skipRender) renderLayers();
     }
+    hideZOrderChips();
     hideTextToolbar();
     hideShapeToolbar();
     hideEffectsToolbar();
@@ -2240,6 +2258,7 @@
   function purgeAllNodes() {
     transformer.detach();
     selectedId = null;
+    hideZOrderChips();
     hideTextToolbar();
     hideShapeToolbar();
     hideEffectsToolbar();
@@ -4372,21 +4391,310 @@
     }
   });
 
-  // Immersive Story Mode Controller
+  // ---------- Immersive Story Mode Controller ----------
+  var DOCK_SIDE_KEY = "iyou_draw_dock_side";
+  var DOCK_SWIPE_THRESHOLD = 32;
+
+  function isStoryMode() {
+    return body.classList.contains("story-mode");
+  }
+
+  function isDockCollapsed() {
+    return body.classList.contains("dock-collapsed");
+  }
+
+  function readStoredDockSide() {
+    try {
+      var stored = localStorage.getItem(DOCK_SIDE_KEY);
+      if (stored === "left" || stored === "right") return stored;
+    } catch (e) {}
+    return "right";
+  }
+
+  function setDockSide(side, persist) {
+    var next = side === "left" ? "left" : "right";
+    body.classList.toggle("dock-left", next === "left");
+    body.classList.toggle("dock-right", next === "right");
+    if (dockSideIcon) dockSideIcon.textContent = next === "left" ? "⇢" : "⇠";
+    if (btnDockSide) {
+      btnDockSide.title = next === "left"
+        ? "Dock Tools to Right Edge"
+        : "Dock Tools to Left Edge";
+    }
+    if (persist !== false) {
+      try { localStorage.setItem(DOCK_SIDE_KEY, next); } catch (e) {}
+    }
+    positionZOrderChips();
+  }
+
+  function flipDockSide() {
+    if (!isStoryMode()) return;
+    setDockSide(body.classList.contains("dock-left") ? "right" : "left", true);
+  }
+
+  function setDockCollapsed(collapsed) {
+    var next = !!collapsed;
+    body.classList.toggle("dock-collapsed", next);
+    if (dockCollapseIcon) dockCollapseIcon.textContent = "✕";
+    if (btnDockBubble) {
+      btnDockBubble.setAttribute(
+        "aria-label",
+        next ? "Open Tools" : "Minimize Tools"
+      );
+    }
+  }
+
+  function expandDock() {
+    if (!isStoryMode()) return;
+    setDockCollapsed(false);
+  }
+
+  function collapseDock() {
+    if (!isStoryMode() || isDockCollapsed()) return;
+    setDockCollapsed(true);
+  }
+
+  // Horizontal swipe over the Story Mode rail or its collapsed bubble flips the
+  // docked edge. The gesture is tracked at the document level (rather than with
+  // setPointerCapture) so that a drag which leaves the 44px bubble still
+  // resolves, and so that a plain tap keeps firing its normal click.
+  var dockSwipe = null;
+  var dockSwipeSuppressedUntil = 0;
+
+  function bindDockSwipe(el) {
+    if (!el) return;
+    el.addEventListener("pointerdown", function (e) {
+      if (!isStoryMode() || e.button > 0) { dockSwipe = null; return; }
+      dockSwipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+  }
+
+  document.addEventListener(
+    "pointermove",
+    function (e) {
+      if (!dockSwipe || dockSwipe.id !== e.pointerId) return;
+      var dx = e.clientX - dockSwipe.x;
+      var dy = e.clientY - dockSwipe.y;
+      if (Math.abs(dx) < DOCK_SWIPE_THRESHOLD) return;
+      if (Math.abs(dx) <= Math.abs(dy)) { dockSwipe = null; return; }
+      // Flip as soon as the gesture is unambiguously horizontal, and swallow the
+      // trailing click so a swipe never doubles as a tap.
+      dockSwipe = null;
+      dockSwipeSuppressedUntil = Date.now() + 350;
+      setDockSide(dx < 0 ? "left" : "right", true);
+    },
+    true
+  );
+  document.addEventListener("pointercancel", function () { dockSwipe = null; }, true);
+
+  // ---------- Contextual Z-Order Selection Chips ----------
+  function selectionScreenRect() {
+    var entry = selectedId ? layerMap.get(selectedId) : null;
+    if (!entry || !entry.node) return null;
+    var hostBox = hostRect();
+    // Konva client rects are already expressed in stage (post-scale) pixels,
+    // which map 1:1 onto the host's CSS box, so no extra scale factor applies.
+    var box = entry.node.getClientRect();
+    var left = hostBox.left + box.x;
+    var top = hostBox.top + box.y;
+    var width = box.width;
+    var height = box.height;
+    return {
+      left: left,
+      top: top,
+      right: left + width,
+      bottom: top + height,
+      width: width,
+      height: height,
+    };
+  }
+
+  function syncZOrderChipStates() {
+    if (!zOrderChips) return;
+    var idx = selectedId
+      ? layers.findIndex(function (entry) { return entry.id === selectedId; })
+      : -1;
+    var hasSelection = idx >= 0;
+    if (btnZOrderUp) btnZOrderUp.disabled = !hasSelection || idx <= 0;
+    if (btnZOrderDown) {
+      btnZOrderDown.disabled = !hasSelection || idx >= layers.length - 1;
+    }
+  }
+
+  function positionZOrderChips() {
+    if (!zOrderChips || !zOrderChips.classList.contains("visible")) return;
+
+    var vw = window.innerWidth || document.documentElement.clientWidth;
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var hud = document.getElementById("story-mode-hud");
+    var hudBox = hud ? hud.getBoundingClientRect() : null;
+    var hudBottom = hudBox ? hudBox.bottom + 12 : 56;
+    var chipW = zOrderChips.offsetWidth || 168;
+    var chipH = zOrderChips.offsetHeight || 30;
+    var halfW = chipW / 2;
+    var box = selectionScreenRect();
+
+    // Default anchor: horizontally centered directly beneath the Story HUD.
+    var centerX = vw / 2;
+    var top = hudBottom;
+
+    if (box && box.width > 1 && box.height > 1) {
+      var onScreen = box.bottom > 0 && box.top < vh && box.right > 0 && box.left < vw;
+      if (onScreen) {
+        var above = box.top - 16 - chipH;
+        var below = box.bottom + 16;
+        centerX = box.left + box.width / 2;
+        if (above >= hudBottom) top = above;
+        else if (below + chipH <= vh - 12) top = below;
+        else { centerX = vw / 2; top = hudBottom; }
+      }
+    }
+
+    var minX = halfW + 12;
+    var maxX = Math.max(minX, vw - halfW - 12);
+    var minY = Math.min(hudBottom, Math.max(12, vh - chipH - 12));
+    var maxY = Math.max(12, vh - chipH - 12);
+
+    zOrderChips.style.left = Math.round(clamp(centerX, minX, maxX)) + "px";
+    zOrderChips.style.top = Math.round(clamp(top, minY, maxY)) + "px";
+  }
+
+  function scheduleZOrderChips() {
+    if (!zOrderChips || zOrderRafId !== null) return;
+    var raf = window.requestAnimationFrame || function (cb) { return window.setTimeout(cb, 16); };
+    zOrderRafId = raf(function () {
+      zOrderRafId = null;
+      positionZOrderChips();
+    });
+  }
+
+  function showZOrderChips() {
+    if (!zOrderChips) return;
+    zOrderChips.classList.remove("hidden");
+    zOrderChips.classList.add("visible");
+    syncZOrderChipStates();
+    positionZOrderChips();
+  }
+
+  function hideZOrderChips() {
+    if (!zOrderChips) return;
+    zOrderChips.classList.remove("visible");
+    zOrderChips.classList.add("hidden");
+  }
+
+  function syncZOrderChips() {
+    if (isStoryMode() && selectedId) showZOrderChips();
+    else hideZOrderChips();
+  }
+
+  // 'up' = forward (toward layers[0], the top of the stack), 'down' = backward.
+  function nudgeSelectionZOrder(dir) {
+    if (!selectedId || !isStoryMode()) return;
+    var idx = layers.findIndex(function (entry) { return entry.id === selectedId; });
+    if (idx < 0) return;
+    var delta = dir === "up" ? -1 : 1;
+    if (idx + delta < 0 || idx + delta >= layers.length) return;
+    moveLayer(selectedId, delta);
+    reapplyZOrder();
+    layer.batchDraw();
+    syncZOrderChipStates();
+    positionZOrderChips();
+  }
+
+  if (btnZOrderUp) {
+    btnZOrderUp.addEventListener("click", function (e) {
+      e.stopPropagation();
+      nudgeSelectionZOrder("up");
+    });
+  }
+  if (btnZOrderDown) {
+    btnZOrderDown.addEventListener("click", function (e) {
+      e.stopPropagation();
+      nudgeSelectionZOrder("down");
+    });
+  }
+
+  // Keep the chips pinned to the selection while the canvas moves or zooms.
+  stage.on("dragmove transform", scheduleZOrderChips);
+  workspace.addEventListener("scroll", scheduleZOrderChips);
+  window.addEventListener("resize", scheduleZOrderChips);
+
+  // Gestures that end with a stray click must never auto-collapse the rail.
+  var dockDismissSuppressedUntil = 0;
+  function suppressDockDismiss() {
+    dockDismissSuppressedUntil = Date.now() + 250;
+  }
+  stage.on("dragmove dragend transformend", suppressDockDismiss);
+  window.addEventListener("mousemove", function () {
+    if (isPanning) suppressDockDismiss();
+  });
+
+  // ---------- Collapsible Tool Rail Wiring ----------
+  if (btnDockCollapse) {
+    btnDockCollapse.addEventListener("click", function (e) {
+      e.stopPropagation();
+      collapseDock();
+    });
+  }
+  if (btnDockBubble) {
+    btnDockBubble.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (Date.now() < dockSwipeSuppressedUntil) return;
+      expandDock();
+    });
+    bindDockSwipe(btnDockBubble);
+  }
+  if (btnDockSide) {
+    btnDockSide.addEventListener("click", function (e) {
+      e.stopPropagation();
+      flipDockSide();
+    });
+  }
+
+  var toolRail = document.getElementById("toolbar");
+  if (toolRail) {
+    toolRail.addEventListener("dblclick", function (e) {
+      if (e.target.closest(".tool-btn")) return;
+      flipDockSide();
+    });
+    bindDockSwipe(toolRail);
+  }
+
+  // Tap outside the expanded Story rail tucks it back against the edge.
+  document.addEventListener("click", function (e) {
+    if (!isStoryMode() || isDockCollapsed() || didPan) return;
+    if (Date.now() < dockDismissSuppressedUntil) return;
+    var target = e.target;
+    if (target && target.closest) {
+      if (target.closest(
+        "#toolbar, #btn-dock-bubble, #story-mode-hud, #selection-zorder-chips, " +
+        "#contextual-tool-shelf, #baba-panel, #layers-panel, #shapes-panel, " +
+        "#export-modal, #nip94-modal, #canvas-text-editor, " +
+        "#btn-story-mode, #btn-exit-story-mode"
+      )) return;
+    }
+    collapseDock();
+  });
+
   function toggleStoryMode(enable) {
     var isStory = (typeof enable === "boolean") ? enable : !document.body.classList.contains("story-mode");
     if (isStory) {
+      setDockSide(readStoredDockSide(), false);
+      setDockCollapsed(false);
       document.body.classList.add("story-mode");
       var storyHud = document.getElementById("story-mode-hud");
       if (storyHud) storyHud.classList.remove("hidden");
       fitStage();
+      syncZOrderChips();
       if (document.documentElement.requestFullscreen && window.innerWidth <= 768) {
         document.documentElement.requestFullscreen().catch(function () {});
       }
     } else {
       document.body.classList.remove("story-mode");
+      document.body.classList.remove("dock-collapsed");
       var storyHud = document.getElementById("story-mode-hud");
       if (storyHud) storyHud.classList.add("hidden");
+      hideZOrderChips();
       if (document.fullscreenElement && document.exitFullscreen) {
         document.exitFullscreen().catch(function () {});
       }
@@ -4439,6 +4747,9 @@
   setRatioButtons();
   fitStage();
   updateContextualShelf();
+  setDockSide(readStoredDockSide(), false);
+  setDockCollapsed(false);
+  hideZOrderChips();
   if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
   setActiveColor(activeColor);
   setActiveOpacity(activeOpacity);

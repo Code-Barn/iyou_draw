@@ -124,6 +124,17 @@
           <div class="canvas-host" id="canvas-host"></div>
         </div>
         <div class="drop-hint" id="drop-hint">Drop an image or GIF anywhere</div>
+
+        <!-- Contextual Z-Order Nudges — Story Mode selection chips (hidden by default) -->
+        <div id="selection-zorder-chips" class="hidden fixed z-50 flex items-center gap-1.5 px-2 py-1 rounded-full bg-slate-900/85 backdrop-blur-md border border-slate-700/80 shadow-2xl pointer-events-auto transition-opacity duration-150" role="group" aria-label="Layer order">
+          <button type="button" id="btn-zorder-up" class="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:text-white hover:bg-slate-800 rounded-md transition disabled:opacity-40 disabled:pointer-events-none" title="Bring Forward">
+            <span>▲</span><span>Forward</span>
+          </button>
+          <span class="text-slate-600 text-xs">|</span>
+          <button type="button" id="btn-zorder-down" class="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:text-white hover:bg-slate-800 rounded-md transition disabled:opacity-40 disabled:pointer-events-none" title="Send Backward">
+            <span>▼</span><span>Backward</span>
+          </button>
+        </div>
       </section>
     </div>
 
@@ -363,6 +374,12 @@
     </div>
 
     <aside id="toolbar" class="bottom-tool-dock" role="toolbar" aria-label="Drawing Tools">
+      <button type="button" id="btn-dock-side" class="hidden story-only p-1 text-slate-400 hover:text-white transition" title="Dock Tools to Left Edge">
+        <span id="dock-side-icon">⇠</span>
+      </button>
+      <button type="button" id="btn-dock-collapse" class="hidden story-only p-1 text-slate-400 hover:text-white transition" title="Minimize Toolbar">
+        <span id="dock-collapse-icon">✕</span>
+      </button>
       <button type="button" class="tool-btn active" data-tool="select" id="tool-select" title="Select (V)">
         <span class="icon">↖</span>
         <span class="label">Select</span>
@@ -407,6 +424,11 @@
       </button>
       <input type="file" id="video-file-input" accept="video/*" hidden>
     </aside>
+
+    <!-- Minimized Story Mode tool rail bubble (docked against the active screen edge) -->
+    <button type="button" id="btn-dock-bubble" class="hidden fixed z-40 w-11 h-11 rounded-full bg-slate-900/80 backdrop-blur-md border border-white/20 text-white shadow-xl flex items-center justify-center transition-all duration-200 active:scale-95" aria-label="Open Tools">
+      <span class="text-lg">🎨</span>
+    </button>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/konva@9.3.18/konva.min.js"></script>
