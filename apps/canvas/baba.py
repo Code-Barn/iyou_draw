@@ -237,14 +237,10 @@ def _get_json(path, cache_key, cache_seconds):
         response = requests.get(url, timeout=_timeout())
         response.raise_for_status()
         payload = response.json()
-    except requests.Timeout:
-        logger.warning("Baba request timed out: %s", url)
-        return None
-    except requests.RequestException as exc:
-        logger.warning("Baba request failed (%s): %s", url, exc)
-        return None
-    except ValueError:
-        logger.warning("Baba returned a non-JSON body: %s", url)
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning(
+            "Failed to reach iyou_baba at %s: %s. Using local fallback.", url, exc
+        )
         return None
 
     if cache_key is not None and cache_seconds > 0:
