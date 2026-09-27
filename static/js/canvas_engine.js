@@ -215,6 +215,17 @@
   var btnZOrderDown = document.getElementById("btn-zorder-down");
   var zOrderRafId = null;
 
+  // Video import mode prompt + animated export duration
+  var videoModeModal = document.getElementById("video-mode-modal");
+  var btnVideoBackground = document.getElementById("btn-video-background");
+  var btnVideoFloating = document.getElementById("btn-video-floating");
+  var btnCloseVideoMode = document.getElementById("btn-close-video-mode");
+  var exportDurationSelect = document.getElementById("export-duration-select");
+  var exportDurationHint = document.getElementById("export-duration-hint");
+  var exportProgress = document.getElementById("export-progress");
+  var exportProgressFill = document.getElementById("export-progress-fill");
+  var pendingVideoFile = null;
+
   var projectId = body.dataset.projectId || null;
   var projectTitle = body.dataset.projectTitle || "Untitled Collage";
   var canvasW = parseInt(body.dataset.projectWidth, 10) || 1080;
@@ -408,7 +419,12 @@
     return null;
   }
 
-  function addEntry(type, name, node, extra) {
+  // `opts.background` mounts the entry at the very bottom of the stack and locks
+  // it there. The registry position and the Konva zIndex are both settled before
+  // the caller gets a chance to draw, so a background plate never flashes over
+  // existing artwork on its first painted frame.
+  function addEntry(type, name, node, extra, opts) {
+    var asBackground = !!(opts && opts.background);
     var entry = Object.assign({
       id: node.id() || uid(),
       type: type,
@@ -419,11 +435,21 @@
     }, extra || {});
     if (!node.id()) node.id(entry.id);
     layerMap.set(entry.id, entry);
-    layers.unshift(entry);
-    node.moveToTop();
+    if (asBackground) {
+      layers.push(entry);
+      entry.locked = true;
+      entry.isBackground = true;
+      node.moveToBottom();
+    } else {
+      layers.unshift(entry);
+      node.moveToTop();
+    }
     transformer.moveToTop();
     wireHistoryEvents(node);
     layoutPill(node);
+    // Re-derive zIndex from the registry so a bottom-mounted entry can never be
+    // promoted by a later reapplyZOrder() call.
+    reapplyZOrder();
     renderLayers();
     pushHistory();
     syncZOrderChips();
@@ -465,8 +491,10 @@
     layerMap.delete(id);
     layers = layers.filter(function (e) { return e.id !== id; });
     hideVideoToolbar();
+    reapplyZOrder();
     renderLayers();
     syncZOrderChips();
+    updateExportDurationHint();
   }
 
   function entryText(entry) {
@@ -542,6 +570,9 @@
     var idx = layers.findIndex(function (e) { return e.id === id; });
     var target = idx + dir;
     if (idx < 0 || target < 0 || target >= layers.length) return;
+    // A background plate is pinned to the bottom, so neither it nor anything
+    // else may swap across it.
+    if (layers[idx].isBackground || layers[target].isBackground) return;
     var tmp = layers[idx];
     layers[idx] = layers[target];
     layers[target] = tmp;
@@ -1190,13 +1221,30 @@
     layer.batchDraw();
   }
 
-  function addVideoBaseLayer(fileOrUrl, file, buffer) {
+  // Sizes a floating (picture-in-picture) video so it keeps its native aspect
+  // ratio and stays inside the artboard, re-centring on the node so the swap
+  // from the placeholder box is not visible.
+  function sizeFloatingVideo(videoNode, vw, vh) {
+    if (!vw || !vh) return;
+    var cx = videoNode.x() + videoNode.width() / 2;
+    var cy = videoNode.y() + videoNode.height() / 2;
+    var scale = fitToCanvas(vw, vh);
+    var w = vw * scale;
+    var h = vh * scale;
+    videoNode.width(w);
+    videoNode.height(h);
+    videoNode.x(Math.round(cx - w / 2));
+    videoNode.y(Math.round(cy - h / 2));
+  }
+
+  function addVideoLayer(fileOrUrl, file, buffer, isBackground) {
+    var asBackground = isBackground !== false;
     if (typeof fileOrUrl !== "string") {
       var srcFile = fileOrUrl;
       srcFile.arrayBuffer().then(function (buf) {
         var reader = new FileReader();
         reader.onload = function () {
-          addVideoBaseLayer(reader.result, srcFile, buf);
+          addVideoLayer(reader.result, srcFile, buf, asBackground);
         };
         reader.readAsDataURL(srcFile);
       }).catch(function () {
@@ -1218,44 +1266,71 @@
       image: video,
       x: 0,
       y: 0,
-      width: canvasW,
-      height: canvasH,
-      draggable: false,
-      listening: false,
+      width: asBackground ? canvasW : Math.round(canvasW * 0.6),
+      height: asBackground ? canvasH : Math.round(canvasH * 0.6),
+      draggable: !asBackground,
+      listening: !asBackground,
     });
+    if (!asBackground) {
+      // Centre the placeholder so the aspect-fit correction on `loadeddata`
+      // keeps the layer visually still.
+      videoNode.x(Math.round((canvasW - videoNode.width()) / 2));
+      videoNode.y(Math.round((canvasH - videoNode.height()) / 2));
+    }
     layer.add(videoNode);
 
+    var entryRef = null;
     video.addEventListener("play", function () {
       if (rafId === null) rafId = requestAnimationFrame(tick);
     });
     video.addEventListener("loadeddata", function () {
+      if (!entryRef) return;
       entryRef.naturalW = video.videoWidth;
       entryRef.naturalH = video.videoHeight;
+      if (!asBackground) sizeFloatingVideo(videoNode, video.videoWidth, video.videoHeight);
       video.play().catch(function () {});
       layer.batchDraw();
+      updateExportDurationHint();
     });
     video.addEventListener("error", function () {
       showExportBadge("Could not load video", true);
       setTimeout(hideExportBadge, 4000);
     });
 
-    var entryRef = null;
-    var entry = addEntry("video", "Video Base", videoNode, {
+    // A background plate is registered at the bottom of the stack and locked
+    // before anything can paint; a floating layer mounts like any other media.
+    var entry = addEntry("video", asBackground ? "Video Base" : "Video", videoNode, {
       video: video,
       src: fileOrUrl,
       muted: true,
-    });
+      isBackground: asBackground,
+    }, { background: asBackground });
     entryRef = entry;
     entry.mime = file && file.type ? file.type : "video/mp4";
     if (file && buffer) attachBlossom(entry, file, buffer);
-    videoNode.moveToBottom();
-    transformer.moveToTop();
     videos.set(entry.id, entry);
     video.addEventListener("play", function () { if (selectedId === entry.id) showVideoToolbar(entry); });
     video.addEventListener("pause", function () { if (selectedId === entry.id) showVideoToolbar(entry); });
-    selectNode(entry.id);
+    // Background plates are locked, so selectNode() would refuse them anyway.
+    if (!asBackground) selectNode(entry.id);
     layer.batchDraw();
     return entry;
+  }
+
+  // The longest playable video on the canvas decides the default export length.
+  function findActiveVideoElement() {
+    var longest = null;
+    var longestSecs = -1;
+    videos.forEach(function (entry) {
+      if (!entry || !entry.video || !entry.visible) return;
+      var d = entry.video.duration;
+      if (!d || !isFinite(d) || d <= 0) return;
+      if (d > longestSecs) {
+        longestSecs = d;
+        longest = entry.video;
+      }
+    });
+    return longest;
   }
 
   function parseGif(buffer) {
@@ -2730,6 +2805,7 @@
       a.naturalH = entry.naturalH || null;
       a.muted = !!(entry.video && entry.video.muted);
       a.volume = entry.video ? entry.video.volume : 1;
+      a.isBackground = entry.isBackground !== false;
     } else if (entry.type === "sticker") {
       Object.assign(a, baseAttrs(node, base));
       var img = node.image();
@@ -2985,7 +3061,71 @@
     if (exportBadge) exportBadge.hidden = true;
   }
 
-  function exportAnimatedLoop() {
+  function showExportProgress(percent, duration) {
+    if (exportProgress) exportProgress.hidden = false;
+    if (exportProgressFill) {
+      exportProgressFill.style.width = clamp(percent, 0, 100) + "%";
+    }
+    if (exportDurationSelect && duration) exportDurationSelect.disabled = true;
+  }
+
+  function hideExportProgress() {
+    if (exportProgress) exportProgress.hidden = true;
+    if (exportProgressFill) exportProgressFill.style.width = "0%";
+    if (exportDurationSelect) exportDurationSelect.disabled = false;
+  }
+
+  // Reflects the resolved default so the user knows what "Auto" will produce.
+  function updateExportDurationHint() {
+    if (!exportDurationHint || !exportDurationSelect) return;
+    if (exportDurationSelect.value !== "auto") {
+      exportDurationHint.textContent = "";
+      return;
+    }
+    var v = findActiveVideoElement();
+    if (v && isFinite(v.duration) && v.duration > 0) {
+      exportDurationHint.textContent =
+        "Auto matches the longest video on the canvas (" + formatDuration(v.duration * 1000) + ").";
+    } else {
+      exportDurationHint.textContent = "No video on the canvas — Auto records a 4s loop.";
+    }
+  }
+
+  // Resolves the requested duration selector into milliseconds.
+  //   'auto'  -> the canvas video's real length (capped), else the 4s loop
+  //   'full'  -> the canvas video's real length, longer cap
+  //   number  -> that many milliseconds
+  function resolveExportDuration(target) {
+    var MAX_AUTO = 60000;
+    var MAX_FULL = 180000;
+    if (target === "full") {
+      var fullVideo = findActiveVideoElement();
+      if (fullVideo && isFinite(fullVideo.duration) && fullVideo.duration > 0) {
+        return Math.min(Math.round(fullVideo.duration * 1000), MAX_FULL);
+      }
+      return RECORD_DURATION;
+    }
+    if (!target || target === "auto") {
+      var activeVideo = findActiveVideoElement();
+      if (activeVideo && activeVideo.duration && isFinite(activeVideo.duration)) {
+        return Math.min(Math.round(activeVideo.duration * 1000), MAX_AUTO);
+      }
+      return RECORD_DURATION;
+    }
+    var parsed = parseInt(target, 10);
+    if (!parsed || !isFinite(parsed) || parsed <= 0) return RECORD_DURATION;
+    return clamp(parsed, 500, 300000);
+  }
+
+  function formatDuration(ms) {
+    var total = Math.round(ms / 1000);
+    if (total < 60) return total + "s";
+    var m = Math.floor(total / 60);
+    var s = total % 60;
+    return s ? m + "m " + s + "s" : m + "m";
+  }
+
+  function exportAnimatedLoop(targetDuration) {
     if (videoRecording) return;
 
     if (typeof MediaRecorder === "undefined" || !window.MediaRecorder) {
@@ -3000,6 +3140,8 @@
       setTimeout(hideExportBadge, 4000);
       return;
     }
+
+    var duration = resolveExportDuration(targetDuration);
 
     var recCanvas = document.createElement("canvas");
     recCanvas.width = canvasW;
@@ -3062,16 +3204,18 @@
     };
     recorder.onerror = function () {
       cleanup();
+      hideExportProgress();
       showExportBadge("Recording failed", true);
       setTimeout(hideExportBadge, 4000);
     };
     recorder.onstop = function () {
       cleanup();
+      hideExportProgress();
       var type = mime || "video/webm";
       var blob = new Blob(chunks, { type: type });
       if (blob.size > 0) {
         downloadBlob(blob, "iyou_draw_export_" + exportTimestamp() + ".webm");
-        showExportBadge("✓ Exported");
+        showExportBadge("✓ Exported " + formatDuration(duration));
         setTimeout(hideExportBadge, 3000);
       } else {
         showExportBadge("Recording produced no frames", true);
@@ -3087,21 +3231,30 @@
       pumpId = requestAnimationFrame(pump);
     }
 
+    showExportProgress(0, duration);
+    showExportBadge("Recording " + formatDuration(0) + " / " + formatDuration(duration) + " (0%)");
+
     try {
       recorder.start();
       pumpId = requestAnimationFrame(pump);
-      showExportBadge("Rendering 0%...");
+      // Drive both the progress readout and the stop from the same clock so the
+      // recorded blob always matches the duration the user picked.
       timer = setInterval(function () {
-        var pct = Math.min(99, Math.round(((performance.now() - startedAt) / RECORD_DURATION) * 100));
-        showExportBadge("Rendering " + pct + "%...");
-      }, 400);
-      setTimeout(function () {
-        if (recorder.state === "recording") {
+        var elapsed = performance.now() - startedAt;
+        var progress = Math.min(100, Math.round((elapsed / duration) * 100));
+        showExportProgress(progress, duration);
+        showExportBadge(
+          "Recording " + formatDuration(elapsed) + " / " + formatDuration(duration) + " (" + progress + "%)"
+        );
+        if (elapsed >= duration && recorder.state === "recording") {
+          clearInterval(timer);
+          timer = null;
           recorder.stop();
         }
-      }, RECORD_DURATION);
+      }, 200);
     } catch (err) {
       cleanup();
+      hideExportProgress();
       showExportBadge("Couldn't start recording", true);
       setTimeout(hideExportBadge, 4000);
     }
@@ -3263,14 +3416,15 @@
       vEl.volume = a.volume === undefined ? 1 : a.volume;
       vEl.src = a.src;
       vEl.load();
+      var vIsBg = a.isBackground !== false;
       node = new Konva.Image({
         x: a.x || 0,
         y: a.y || 0,
         width: a.width || canvasW,
         height: a.height || canvasH,
         image: vEl,
-        draggable: false,
-        listening: false,
+        draggable: !vIsBg,
+        listening: !vIsBg,
       });
       vEl.addEventListener("play", function () {
         if (rafId === null) rafId = requestAnimationFrame(tick);
@@ -3393,6 +3547,7 @@
       extra.mime = a.mime || null;
       extra.naturalW = a.naturalW || null;
       extra.naturalH = a.naturalH || null;
+      extra.isBackground = a.isBackground !== false;
       if (a.sha256) {
         extra.blossom = { url: a.src, sha256: a.sha256, mime: a.mime };
       }
@@ -3420,8 +3575,12 @@
       locked: !!a.locked,
       node: node
     }, extra);
+    if (extra.isBackground) entry.locked = true;
     layerMap.set(id, entry);
-    layers.unshift(entry);
+    // Background plates belong at the bottom of the registry; everything else
+    // stacks newest-on-top. Both are normalised by the caller's reapplyZOrder.
+    if (extra.isBackground) layers.push(entry);
+    else layers.unshift(entry);
     return entry;
   }
 
@@ -3865,7 +4024,11 @@
   document.getElementById("btn-save").addEventListener("click", saveProject);
   document.getElementById("btn-export-json").addEventListener("click", exportJson);
   document.getElementById("btn-export-png").addEventListener("click", exportPng);
-  document.getElementById("btn-export-webm").addEventListener("click", exportAnimatedLoop);
+  document.getElementById("btn-export-webm").addEventListener("click", function () {
+    // Pass the selector value explicitly: a raw click handler would hand the
+    // event object through as the duration argument.
+    exportAnimatedLoop(exportDurationSelect ? exportDurationSelect.value : "auto");
+  });
 
   function copyShareLinkToClipboard(url) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -3940,6 +4103,7 @@
 
   function openExportModal() {
     if (exportModal) exportModal.hidden = false;
+    updateExportDurationHint();
   }
 
   function closeExportModal() {
@@ -3948,6 +4112,9 @@
 
   if (btnOpenExport) btnOpenExport.addEventListener("click", openExportModal);
   if (btnCloseExport) btnCloseExport.addEventListener("click", closeExportModal);
+  if (exportDurationSelect) {
+    exportDurationSelect.addEventListener("change", updateExportDurationHint);
+  }
   if (exportModal) {
     exportModal.addEventListener("click", function (e) {
       if (e.target === exportModal) closeExportModal();
@@ -4139,6 +4306,44 @@
     });
   }
 
+  // ---------- Video import mode prompt ----------
+
+  function openVideoModePrompt(file) {
+    pendingVideoFile = file || null;
+    if (videoModeModal) videoModeModal.hidden = false;
+  }
+
+  function closeVideoModePrompt() {
+    pendingVideoFile = null;
+    if (videoModeModal) videoModeModal.hidden = true;
+  }
+
+  function commitVideoMode(isBackground) {
+    var file = pendingVideoFile;
+    closeVideoModePrompt();
+    if (!file) return;
+    addVideoLayer(file, null, null, isBackground);
+  }
+
+  if (videoModeModal) {
+    videoModeModal.addEventListener("click", function (e) {
+      // Clicking the scrim (but not the card) cancels.
+      if (e.target === videoModeModal) closeVideoModePrompt();
+    });
+  }
+  if (btnCloseVideoMode) {
+    btnCloseVideoMode.addEventListener("click", closeVideoModePrompt);
+  }
+  if (btnVideoBackground) {
+    btnVideoBackground.addEventListener("click", function () { commitVideoMode(true); });
+  }
+  if (btnVideoFloating) {
+    btnVideoFloating.addEventListener("click", function () { commitVideoMode(false); });
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && videoModeModal && !videoModeModal.hidden) closeVideoModePrompt();
+  });
+
   if (videoFileInput) {
     videoFileInput.addEventListener("change", function () {
       var file = videoFileInput.files[0];
@@ -4160,6 +4365,7 @@
             attachBlossom(target, file, buffer);
             layer.batchDraw();
             pushHistory();
+            updateExportDurationHint();
           };
           reader.readAsDataURL(file);
         }).catch(function () {
@@ -4167,7 +4373,7 @@
           setTimeout(hideExportBadge, 4000);
         });
       } else {
-        addVideoBaseLayer(file);
+        openVideoModePrompt(file);
       }
     });
   }
@@ -4732,7 +4938,14 @@
     e.preventDefault();
     workspace.classList.remove("dragging");
     var file = e.dataTransfer.files[0];
-    if (!file || !file.type.startsWith("image/")) return;
+    if (!file) return;
+    // Dropped videos route through the same background/floating prompt as the
+    // file picker; the drop point is irrelevant for a background plate.
+    if (file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogv)$/i.test(file.name || "")) {
+      openVideoModePrompt(file);
+      return;
+    }
+    if (!file.type.startsWith("image/")) return;
     var hr = hostRect();
     var pos = {
       x: (e.clientX - hr.left - stage.x()) / stage.scaleX(),
@@ -4750,6 +4963,7 @@
   setDockSide(readStoredDockSide(), false);
   setDockCollapsed(false);
   hideZOrderChips();
+  updateExportDurationHint();
   if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
   setActiveColor(activeColor);
   setActiveOpacity(activeOpacity);

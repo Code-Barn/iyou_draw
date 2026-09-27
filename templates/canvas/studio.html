@@ -197,7 +197,7 @@
           <button type="button" id="btn-export-webm" class="export-tile">
             <span class="tile-icon">🎬</span>
             <span class="tile-title">Animated Loop (WebM)</span>
-            <span class="tile-desc">4s video capturing animations</span>
+            <span class="tile-desc">Video capturing animations</span>
           </button>
           <button type="button" id="btn-nip94" class="export-tile">
             <span class="tile-icon">⚡</span>
@@ -215,8 +215,50 @@
             <span class="tile-desc">Rich preview link for Facebook, X, and chats</span>
           </button>
         </div>
+
+        <div id="export-duration-row" class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+          <label for="export-duration-select" class="text-xs font-medium text-slate-700 dark:text-slate-300">
+            Recording Duration
+          </label>
+          <select id="export-duration-select" class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-2.5 py-1 focus:ring-fuchsia-500">
+            <option value="auto">Auto (Match Video / 4s)</option>
+            <option value="4000">4 seconds (GIF/Loop)</option>
+            <option value="10000">10 seconds</option>
+            <option value="15000">15 seconds (Story)</option>
+            <option value="30000">30 seconds</option>
+            <option value="60000">60 seconds</option>
+            <option value="full">Full Video Length</option>
+          </select>
+        </div>
+        <p id="export-duration-hint" class="export-duration-hint"></p>
+
         <div class="modal-status-bar">
           <span id="export-badge" class="export-badge" hidden></span>
+          <div id="export-progress" class="export-progress" hidden>
+            <div id="export-progress-fill" class="export-progress-fill"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Video import mode prompt: background plate vs floating picture-in-picture -->
+    <div id="video-mode-modal" class="modal-scrim" hidden>
+      <div class="modal-card modal-card-narrow">
+        <div class="modal-header">
+          <h3>Add Video</h3>
+          <button type="button" class="close-btn" id="btn-close-video-mode" title="Cancel">✕</button>
+        </div>
+        <div class="video-mode-grid">
+          <button type="button" id="btn-video-background" class="video-mode-option">
+            <span class="tile-icon">🖼</span>
+            <span class="tile-title">Fullscreen Background</span>
+            <span class="tile-desc">Fitted to the artboard and locked to the bottom layer</span>
+          </button>
+          <button type="button" id="btn-video-floating" class="video-mode-option">
+            <span class="tile-icon">🎞</span>
+            <span class="tile-title">Floating Video Layer</span>
+            <span class="tile-desc">Drag, resize, and reorder like a sticker or GIF</span>
+          </button>
         </div>
       </div>
     </div>

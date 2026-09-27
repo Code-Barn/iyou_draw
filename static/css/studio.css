@@ -1306,7 +1306,105 @@ body.studio-page {
 .modal-status-bar {
   padding: 0 20px 16px;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------- Animated Export Duration ---------- */
+#export-duration-row {
+  margin: 0 20px;
+}
+
+.export-duration-hint {
+  margin: 8px 20px 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--studio-text-muted);
+}
+
+.export-duration-hint:empty {
+  display: none;
+}
+
+.export-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--studio-item-hover);
+  overflow: hidden;
+}
+
+.export-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #d946ef, #e879f9);
+  transition: width 0.2s linear;
+}
+
+/* ---------- Video Import Mode Prompt ---------- */
+.modal-card-narrow {
+  max-width: 420px;
+}
+
+.video-mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 16px 20px 20px;
+}
+
+@media (max-width: 420px) {
+  .video-mode-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.video-mode-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 12px;
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid var(--studio-chrome-border);
+  background: var(--studio-chrome-bg);
+  color: var(--studio-text-primary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.video-mode-option:hover {
+  border-color: rgba(217, 70, 239, 0.65);
+  background: var(--studio-item-hover);
+}
+
+.video-mode-option:active {
+  transform: scale(0.97);
+}
+
+.video-mode-option:focus-visible {
+  outline: 2px solid #d946ef;
+  outline-offset: 2px;
+}
+
+.video-mode-option .tile-icon {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.video-mode-option .tile-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--studio-text-primary);
+}
+
+.video-mode-option .tile-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--studio-text-muted);
 }
 
 /* ---------- Workspace ---------- */
