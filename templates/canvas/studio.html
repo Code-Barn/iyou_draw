@@ -51,7 +51,8 @@
       data-project-title="{{ project.title|default:'Untitled Collage' }}"
       data-project-width="{{ project.width|default:1080 }}"
       data-project-height="{{ project.height|default:1920 }}"
-      data-project-ratio="{{ project.aspect_ratio|default:'9:16' }}">
+      data-project-ratio="{{ project.aspect_ratio|default:'9:16' }}"
+      data-session-did="{{ current_session_did|default:'' }}">
   {{ project.manifest_data|json_script:"project-manifest" }}
 
   {% include "includes/_ecosystem_bar.html" %}
@@ -149,11 +150,17 @@
       </div>
       <div class="baba-tabs">
         <button type="button" class="tab-btn active" data-tab="catalog">Starter Pack</button>
+        <button type="button" class="tab-btn" data-tab="drawer" id="baba-tab-drawer" hidden>My Drawer</button>
         <button type="button" class="tab-btn" data-tab="vault">My Custom</button>
       </div>
       <div class="baba-tab-content" id="baba-catalog-tab">
         <div class="baba-grid" id="baba-catalog-grid">
           <!-- Dynamically hydrated from manifest -->
+        </div>
+      </div>
+      <div class="baba-tab-content" id="baba-drawer-tab" hidden>
+        <div class="baba-grid" id="baba-drawer-grid">
+          <!-- Lazily hydrated from the per-DID drawer -->
         </div>
       </div>
       <div class="baba-tab-content" id="baba-vault-tab" hidden>

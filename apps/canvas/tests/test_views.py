@@ -1,6 +1,9 @@
 import json
+from unittest import mock
 
-from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from canvas.models import CanvasProject
@@ -155,23 +158,171 @@ class ProjectDetailTests(TestCase):
 
 
 class StickersCatalogTests(TestCase):
-    def test_catalog_returns_manifest(self):
-        response = self.client.get(reverse("canvas:stickers_catalog"))
+    """The catalogue is now sourced from iyou_baba, so these assert the *shape*
+    the studio client depends on rather than a hardcoded set of sticker ids."""
+
+    def setUp(self):
+        cache.clear()
+
+    def assert_sticker_contract(self, sticker):
+        for key in (
+            "id",
+            "slug",
+            "name",
+            "src",
+            "mime",
+            "isAnimated",
+            "frameCount",
+            "fps",
+            "sha256",
+            "width",
+            "height",
+            "fallbackSrc",
+        ):
+            self.assertIn(key, sticker)
+        self.assertIsInstance(sticker["id"], str)
+        self.assertIsInstance(sticker["isAnimated"], bool)
+        self.assertIsInstance(sticker["frameCount"], int)
+        self.assertGreaterEqual(sticker["frameCount"], 1)
+        self.assertGreater(sticker["width"], 0)
+        self.assertGreater(sticker["height"], 0)
+
+    def test_catalog_returns_contract_shaped_payload(self):
+        # Hermetic: an unreachable satellite must still yield a valid contract.
+        with override_settings(
+            BABA_BASE_URL="http://127.0.0.1:9", BABA_TIMEOUT_SECONDS=0.25
+        ):
+            response = self.client.get(reverse("canvas:stickers_catalog"))
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data.get("version"), "1.0")
-        self.assertIn("Badges", data.get("categories", []))
-        self.assertIn("Sparkles", data.get("categories", []))
-        self.assertIn("Reactions", data.get("categories", []))
+        self.assertIn(data["source"], ("baba", "static"))
+        self.assertIsInstance(data.get("categories"), list)
         stickers = data.get("stickers", [])
-        self.assertGreaterEqual(len(stickers), 6)
-        ids = [s["id"] for s in stickers]
-        self.assertIn("hex_core", ids)
-        self.assertIn("caution_stripe", ids)
-        self.assertIn("signal_lost", ids)
-        self.assertIn("star_sparkle", ids)
-        self.assertIn("pixel_heart", ids)
-        self.assertIn("neon_bolt", ids)
+        self.assertGreaterEqual(len(stickers), 1)
+        for sticker in stickers:
+            self.assert_sticker_contract(sticker)
+
+    def test_catalog_falls_back_to_static_when_satellite_down(self):
+        with override_settings(
+            BABA_BASE_URL="http://127.0.0.1:9", BABA_TIMEOUT_SECONDS=0.25
+        ):
+            response = self.client.get(reverse("canvas:stickers_catalog"))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["source"], "static")
+        self.assertGreaterEqual(len(data["stickers"]), 1)
+        for sticker in data["stickers"]:
+            self.assert_sticker_contract(sticker)
+
+    def test_catalog_serves_satellite_pack_when_reachable(self):
+        payload = {
+            "version": "2.1",
+            "title": "Jolly Baba Essentials",
+            "categories": ["Reactions", "Doodle Badges"],
+            "stickers": [
+                {
+                    "id": "62ef7973-97ef-4808-9507-cc26b9110c7e",
+                    "slug": "baba-dee37783",
+                    "title": "Heart Sparkle",
+                    "name": "Heart Sparkle",
+                    "category": "Reactions",
+                    "type": "svg",
+                    "sha256": "dee37783" + "0" * 56,
+                    "blossom_url": "https://cdn.iyou.me/heart.svg",
+                    "src": "https://cdn.iyou.me/heart.svg",
+                    "fallback_svg_data": '<svg xmlns="http://www.w3.org/2000/svg"/>',
+                    "mime_type": "image/svg+xml",
+                    "width": 128,
+                    "height": 128,
+                    "is_animated": False,
+                    "frame_count": 1,
+                    "fps": 0.0,
+                },
+                {
+                    "id": "c187ea5a-c262-4202-be80-6a65228f11f5",
+                    "slug": "baba-86373bd2",
+                    "title": "Baba Blinking Beacon",
+                    "category": "Reactions",
+                    "type": "raster",
+                    "sha256": "86373bd2" + "0" * 56,
+                    "src": "https://cdn.iyou.me/beacon.gif",
+                    "blossom_url": "https://cdn.iyou.me/beacon.gif",
+                    "fallback_svg_data": '<svg xmlns="http://www.w3.org/2000/svg"/>',
+                    "mime_type": "image/gif",
+                    "width": 128,
+                    "height": 128,
+                    "is_animated": True,
+                    "frame_count": 2,
+                    "fps": 4.0,
+                },
+            ],
+        }
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: payload,
+            )
+            response = self.client.get(reverse("canvas:stickers_catalog"))
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["source"], "baba")
+        self.assertEqual(data["version"], "2.1")
+        self.assertEqual(data["title"], "Jolly Baba Essentials")
+        self.assertEqual(data["categories"], ["Reactions", "Doodle Badges"])
+        self.assertEqual(len(data["stickers"]), 2)
+        for sticker in data["stickers"]:
+            self.assert_sticker_contract(sticker)
+
+        static_sticker, gif_sticker = data["stickers"]
+        # snake_case upstream -> camelCase client contract
+        self.assertEqual(static_sticker["name"], "Heart Sparkle")
+        self.assertEqual(static_sticker["mime"], "image/svg+xml")
+        self.assertEqual(static_sticker["src"], "https://cdn.iyou.me/heart.svg")
+        self.assertEqual(static_sticker["sha256"], "dee37783" + "0" * 56)
+        self.assertTrue(static_sticker["fallbackSrc"].startswith("data:image/svg+xml"))
+        self.assertFalse(static_sticker["isAnimated"])
+        self.assertEqual(gif_sticker["isAnimated"], True)
+        self.assertEqual(gif_sticker["frameCount"], 2)
+        self.assertEqual(gif_sticker["fps"], 4.0)
+        self.assertEqual(gif_sticker["mime"], "image/gif")
+
+    def test_catalog_escapes_untrusted_upstream_strings(self):
+        payload = {
+            "version": "1.0",
+            "categories": ["<script>alert(1)</script>"],
+            "stickers": [
+                {
+                    "id": "evil-1",
+                    "slug": "evil-1",
+                    "title": '<img src=x onerror="alert(1)">',
+                    "src": 'https://cdn.iyou.me/x.svg" onerror="alert(1)',
+                    "mime_type": "image/svg+xml",
+                    "width": 128,
+                    "height": 128,
+                    "is_animated": False,
+                    "frame_count": 1,
+                    "fps": 0.0,
+                    "sha256": "abc",
+                    "fallback_svg_data": "<svg/>",
+                }
+            ],
+        }
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: payload,
+            )
+            response = self.client.get(reverse("canvas:stickers_catalog"))
+
+        sticker = response.json()["stickers"][0]
+        self.assertNotIn("<img", sticker["name"])
+        self.assertNotIn("<script>", response.json()["categories"][0])
+        self.assertNotIn('"', sticker["src"])
+        # The raw payload must never survive verbatim in the response body.
+        self.assertNotIn(b"onerror=\"alert(1)\"", response.content)
 
     def test_studio_contains_stickers_markup(self):
         response = self.client.get(reverse("canvas:studio"))
@@ -182,6 +333,8 @@ class StickersCatalogTests(TestCase):
         self.assertContains(response, 'id="shapes-close"')
         self.assertContains(response, 'id="baba-catalog-grid"')
         self.assertContains(response, 'id="baba-vault-grid"')
+        self.assertContains(response, 'id="baba-drawer-grid"')
+        self.assertContains(response, 'id="baba-tab-drawer"')
         self.assertContains(
             response,
             'content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"',
@@ -195,6 +348,132 @@ class StickersCatalogTests(TestCase):
         self.assertContains(response, 'id="btn-exit-story-mode"')
         self.assertContains(response, 'id="btn-story-undo"')
         self.assertContains(response, 'id="btn-story-redo"')
+
+
+DRAWER_PACK = {
+    "user_did": "did:key:z6MkTestUser0001",
+    "subscribed_packs_count": 1,
+    "packs": [
+        {
+            "id": "pack-1",
+            "slug": "jolly-essentials",
+            "title": "Jolly Baba Essentials",
+            "stickers": [
+                {
+                    "id": "f2f73b8f-d014-430b-8db4-a8a4198e879d",
+                    "slug": "baba-7795627a",
+                    "title": "Jolly Sparkle Radar",
+                    "category": "Reactions",
+                    "src": "https://cdn.iyou.me/radar.gif",
+                    "blossom_url": "https://cdn.iyou.me/radar.gif",
+                    "fallback_svg_data": '<svg xmlns="http://www.w3.org/2000/svg"/>',
+                    "mime_type": "image/gif",
+                    "width": 128,
+                    "height": 128,
+                    "is_animated": True,
+                    "frame_count": 4,
+                    "fps": 6.67,
+                    "sha256": "7795627a" + "0" * 56,
+                }
+            ],
+        }
+    ],
+    "total_count": 1,
+}
+
+
+class StickersDrawerTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.did = "did:key:z6MkTestUser0001"
+        # No password: these tests use force_login, and hashing one costs ~10s.
+        self.user = get_user_model().objects.create_user(
+            username=self.did, email="drawer@example.com"
+        )
+
+    def test_drawer_requires_authentication(self):
+        response = self.client.get(reverse("canvas:api_stickers_drawer"))
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("error", response.json())
+
+    def test_drawer_returns_user_stickers(self):
+        self.client.force_login(self.user)
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: DRAWER_PACK,
+            )
+            response = self.client.get(reverse("canvas:api_stickers_drawer"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "private, max-age=60")
+        data = response.json()
+        self.assertEqual(data["did"], self.did)
+        self.assertEqual(data["source"], "baba")
+        self.assertEqual(len(data["stickers"]), 1)
+        sticker = data["stickers"][0]
+        self.assertEqual(sticker["name"], "Jolly Sparkle Radar")
+        self.assertTrue(sticker["isAnimated"])
+        self.assertEqual(sticker["frameCount"], 4)
+        self.assertEqual(sticker["sha256"], "7795627a" + "0" * 56)
+
+    def test_drawer_did_comes_from_session_not_the_request(self):
+        """A visitor must not be able to ask for someone else's drawer."""
+        self.client.force_login(self.user)
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: DRAWER_PACK,
+            )
+            response = self.client.get(
+                reverse("canvas:api_stickers_drawer"),
+                {"did": "did:key:z6MkSomebodyElse"},
+            )
+
+        self.assertEqual(response.json()["did"], self.did)
+        requested_url = get.call_args[0][0]
+        self.assertIn("z6MkTestUser0001", requested_url)
+        self.assertNotIn("SomebodyElse", requested_url)
+
+    def test_drawer_did_is_url_quoted_upstream(self):
+        self.client.force_login(self.user)
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: DRAWER_PACK,
+            )
+            self.client.get(reverse("canvas:api_stickers_drawer"))
+
+        requested_url = get.call_args[0][0]
+        self.assertIn("did%3Akey%3Az6MkTestUser0001", requested_url)
+
+    def test_drawer_reports_unavailable_rather_than_empty_when_satellite_down(self):
+        """Down satellite must not be indistinguishable from "you own nothing"."""
+        self.client.force_login(self.user)
+        with override_settings(
+            BABA_BASE_URL="http://127.0.0.1:9", BABA_TIMEOUT_SECONDS=0.25
+        ):
+            response = self.client.get(reverse("canvas:api_stickers_drawer"))
+        data = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(data["source"], "unavailable")
+        self.assertEqual(data["stickers"], [])
+
+    def test_drawer_caches_per_did(self):
+        self.client.force_login(self.user)
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: DRAWER_PACK,
+            )
+            self.client.get(reverse("canvas:api_stickers_drawer"))
+            self.assertEqual(get.call_count, 1)
+            self.client.get(reverse("canvas:api_stickers_drawer"))
+            self.assertEqual(get.call_count, 1)
 
 
 class ProjectPreviewTests(TestCase):

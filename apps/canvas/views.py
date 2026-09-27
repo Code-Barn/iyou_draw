@@ -78,18 +78,36 @@ def project_detail(request, pk):
 
 
 def stickers_catalog(request):
-    from pathlib import Path
-    from django.conf import settings
+    """Canonical sticker pack, proxied from iyou_baba with a static fallback.
 
-    manifest_path = Path(settings.BASE_DIR) / "static" / "stickers" / "baba" / "manifest.json"
-    if not manifest_path.exists():
-        return JsonResponse({"version": "1.0", "categories": [], "stickers": []})
-    try:
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return JsonResponse(data)
-    except Exception:
-        return JsonResponse({"error": "Failed to read stickers manifest"}, status=500)
+    Always answers 200 with a ``source`` of ``"baba"`` or ``"static"`` so the
+    studio can degrade quietly when the satellite is unreachable.
+    """
+    from .baba import get_canonical_pack
+
+    payload = get_canonical_pack()
+    response = JsonResponse(payload)
+    response["Cache-Control"] = "public, max-age=60"
+    return response
+
+
+def stickers_drawer(request):
+    """Per-DID sticker drawer.
+
+    The DID is resolved strictly from the authenticated session, never from a
+    client-supplied parameter, so one visitor can never request another's
+    drawer.
+    """
+    from .baba import get_user_drawer
+
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+
+    did = request.user.username
+    payload = get_user_drawer(did)
+    response = JsonResponse(payload)
+    response["Cache-Control"] = "private, max-age=60"
+    return response
 
 
 def project_preview_image(request, pk):

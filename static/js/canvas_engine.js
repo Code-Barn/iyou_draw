@@ -165,9 +165,14 @@
   var shapesCloseBtn = document.getElementById("shapes-close") || document.querySelector(".shapes-close-btn");
   var babaCatalogGrid = document.getElementById("baba-catalog-grid");
   var babaVaultGrid = document.getElementById("baba-vault-grid");
+  var babaDrawerGrid = document.getElementById("baba-drawer-grid");
+  var babaDrawerTabBtn = document.getElementById("baba-tab-drawer");
   var babaFileInput = document.getElementById("baba-file-input");
   var babaCatalogTab = document.getElementById("baba-catalog-tab");
   var babaVaultTab = document.getElementById("baba-vault-tab");
+  var babaDrawerTab = document.getElementById("baba-drawer-tab");
+  // Empty for anonymous visitors; the drawer tab stays hidden in that case.
+  var SESSION_DID = ((document.body && document.body.dataset.sessionDid) || "").trim();
   var ttShadow = document.getElementById("tt-shadow");
   var ttShadowX = document.getElementById("tt-shadow-x");
   var ttShadowY = document.getElementById("tt-shadow-y");
@@ -1023,32 +1028,79 @@
       }
       if (src) {
         fetch(src)
-          .then(function (r) { return r.arrayBuffer(); })
+          .then(function (r) {
+            if (!r.ok) throw new Error("gif fetch " + r.status);
+            return r.arrayBuffer();
+          })
           .then(function (buffer) {
             addAnimatedSticker(sticker, buffer);
           })
           .catch(function () {
-            loadImage(src).then(function (img) {
-              addStaticSticker(sticker, img);
-            });
+            addBabaFallbackSticker(sticker);
           });
         return;
       }
     }
 
-    loadImage(sticker.src || sticker.dataUrl).then(function (img) {
-      addStaticSticker(sticker, img);
-    });
+    if (sticker.src || sticker.dataUrl) {
+      loadImage(sticker.src || sticker.dataUrl).then(
+        function (img) { addStaticSticker(sticker, img); },
+        function () { addBabaFallbackSticker(sticker); }
+      );
+      return;
+    }
+    addBabaFallbackSticker(sticker);
+  }
+
+  // The Blossom CDN is a separate failure domain from the vault: the catalogue
+  // can resolve while every asset 404s (or the TLS cert is not yet valid). When
+  // that happens we still place the sticker using the inline `fallback_svg_data`
+  // poster that shipped with the catalogue entry.
+  function addBabaFallbackSticker(sticker) {
+    if (sticker._fallbackAttempted) return;
+    sticker._fallbackAttempted = true;
+    if (!sticker.fallbackSrc) {
+      console.warn("Sticker could not be loaded and has no inline fallback:", sticker.slug || sticker.id);
+      return;
+    }
+    loadImage(sticker.fallbackSrc).then(
+      function (img) {
+        // `sticker.isAnimated` is the authoritative flag from the catalogue, so
+        // an animated sticker keeps it here (we are only painting its poster)
+        // and a static one stays static. Either way the canonical CDN address
+        // rides along on the entry, so a later save/load re-fetches the real
+        // asset once the CDN is back.
+        addStaticSticker(sticker, img);
+      },
+      function () {
+        console.warn("Sticker inline fallback failed too:", sticker.slug || sticker.id);
+      }
+    );
+  }
+
+  // Provenance carried from a catalogue entry onto the layer entry. Library
+  // stickers are already content-addressed upstream, so this records *where* the
+  // asset came from — it never triggers a re-upload (attachBlossom stays gated
+  // behind `file && buffer`, which library stickers never satisfy).
+  function babaProvenance(sticker) {
+    return {
+      babaSlug: sticker.slug || ("baba-" + (sticker.id || "sticker")),
+      babaId: sticker.id || null,
+      sha256: sticker.sha256 || null,
+      frameCount: sticker.frameCount || 1,
+      fps: typeof sticker.fps === "number" ? sticker.fps : null,
+      // Serialized with the layer so a project still opens when the Blossom CDN
+      // is unreachable. One bounded poster replaces N inlined animation frames.
+      fallbackSrc: sticker.fallbackSrc || sticker.dataUrl || null,
+    };
   }
 
   function addStaticSticker(sticker, img) {
     var natW = img.naturalWidth || img.width || sticker.width || 180;
     var natH = img.naturalHeight || img.height || sticker.height || 180;
-    var maxDim = 300;
-    var scale = 1;
-    if (natW > maxDim || natH > maxDim) {
-      scale = Math.min(maxDim / natW, maxDim / natH);
-    }
+    // Match uploaded-image placement so catalogue stickers sit at the same
+    // visual scale as everything else on the artboard.
+    var scale = fitToCanvas(natW, natH);
     var w = Math.round(natW * scale);
     var h = Math.round(natH * scale);
     var x = Math.round((canvasW - w) / 2);
@@ -1063,14 +1115,16 @@
       draggable: true,
     });
     layer.add(imageNode);
-    var entry = addEntry("sticker", sticker.name || "Sticker", imageNode, {
-      babaSlug: sticker.slug || ("baba-" + (sticker.id || "sticker")),
-      stickerSrc: sticker.src || sticker.dataUrl,
-      mime: sticker.mime || (sticker.type === "svg" ? "image/svg+xml" : "image/png"),
-      naturalW: natW,
-      naturalH: natH,
-      isAnimated: false,
-    });
+    var entry = addEntry("sticker", sticker.name || "Sticker", imageNode, Object.assign(
+      babaProvenance(sticker),
+      {
+        stickerSrc: sticker.src || sticker.dataUrl,
+        mime: sticker.mime || (sticker.type === "svg" ? "image/svg+xml" : "image/png"),
+        naturalW: natW,
+        naturalH: natH,
+        isAnimated: !!sticker.isAnimated,
+      }
+    ));
     selectNode(entry.id);
     layer.batchDraw();
   }
@@ -1091,11 +1145,7 @@
 
     var natW = parsed.width;
     var natH = parsed.height;
-    var maxDim = 300;
-    var scale = 1;
-    if (natW > maxDim || natH > maxDim) {
-      scale = Math.min(maxDim / natW, maxDim / natH);
-    }
+    var scale = fitToCanvas(natW, natH);
     var w = Math.round(natW * scale);
     var h = Math.round(natH * scale);
     var x = Math.round((canvasW - w) / 2);
@@ -1110,14 +1160,16 @@
       draggable: true,
     });
     layer.add(imageNode);
-    var entry = addEntry("sticker", sticker.name || "Sticker", imageNode, {
-      babaSlug: sticker.slug || ("baba-" + (sticker.id || "sticker")),
-      stickerSrc: sticker.src || sticker.dataUrl,
-      mime: "image/gif",
-      naturalW: natW,
-      naturalH: natH,
-      isAnimated: true,
-    });
+    var entry = addEntry("sticker", sticker.name || "Sticker", imageNode, Object.assign(
+      babaProvenance(sticker),
+      {
+        stickerSrc: sticker.src || sticker.dataUrl,
+        mime: "image/gif",
+        naturalW: natW,
+        naturalH: natH,
+        isAnimated: true,
+      }
+    ));
 
     var runtime = {
       frames: parsed.frames,
@@ -1606,53 +1658,186 @@
     setTimeout(fitStage, 50);
   }
 
-  var babaCatalogLoaded = false;
-  function loadBabaCatalog() {
-    if (babaCatalogLoaded || !babaCatalogGrid) return;
+  // Catalogue lifecycle is tri-state so a failed load is retryable instead of
+  // being latched shut for the lifetime of the page.
+  var babaCatalogState = "idle";
+  function loadBabaCatalog(force) {
+    if (!babaCatalogGrid) return;
+    if (babaCatalogState === "loaded" && !force) return;
+    if (babaCatalogState === "loading") return;
+    babaCatalogState = "loading";
+    showBabaGridStatus(babaCatalogGrid, "loading", "Loading stickers…");
+
     fetch("/canvas/api/stickers/baba/")
       .then(function (r) {
         if (!r.ok) throw new Error("Catalog fetch " + r.status);
         return r.json();
       })
       .then(function (data) {
-        babaCatalogLoaded = true;
-        renderBabaCatalog(data.stickers || []);
+        babaCatalogState = "loaded";
+        renderBabaCatalog((data && data.stickers) || []);
       })
       .catch(function (err) {
-        console.warn("Could not load /canvas/api/stickers/baba/, trying static fallback:", err);
-        fetch("/static/stickers/baba/manifest.json")
-          .then(function (r) { return r.json(); })
-          .then(function (data) {
-            babaCatalogLoaded = true;
-            renderBabaCatalog(data.stickers || []);
-          })
-          .catch(function () {
-            babaCatalogGrid.innerHTML = '<p class="baba-empty">Failed to load stickers.</p>';
-          });
+        // The proxy already degrades to the bundled manifest, so reaching here
+        // means the whole sticker service is unreachable. Offer a retry rather
+        // than leaving a dead grid behind.
+        console.warn("Could not load /canvas/api/stickers/baba/:", err);
+        babaCatalogState = "error";
+        showBabaGridStatus(
+          babaCatalogGrid,
+          "error",
+          "Sticker vault unavailable. Check that iyou_baba is running.",
+          "Retry",
+          function () { loadBabaCatalog(true); }
+        );
       });
   }
 
-  function renderBabaCatalog(stickers) {
-    if (!babaCatalogGrid) return;
-    babaCatalogGrid.innerHTML = "";
-    if (!stickers.length) {
-      babaCatalogGrid.innerHTML = '<p class="baba-empty">No stickers available.</p>';
+  function showBabaGridStatus(container, state, message, actionLabel, onAction) {
+    if (!container) return;
+    container.innerHTML = "";
+    container.setAttribute("data-load-state", state);
+    var note = document.createElement("p");
+    note.className = "baba-empty";
+    note.textContent = message;
+    container.appendChild(note);
+    if (actionLabel && onAction) {
+      var retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "baba-retry-btn";
+      retry.textContent = actionLabel;
+      retry.addEventListener("click", onAction);
+      container.appendChild(retry);
+    }
+  }
+
+  // Builds one sticker tile. Every upstream string is assigned through
+  // textContent/setAttribute so a hostile `name` or `src` can never become
+  // markup.
+  function buildBabaItem(s, onPick) {
+    var item = document.createElement("div");
+    item.className = "baba-item";
+    item.title = s.name || "Sticker";
+    item.dataset.slug = s.slug || s.id || "";
+
+    var preview = document.createElement("div");
+    preview.className = "baba-preview";
+    var img = document.createElement("img");
+    // The Blossom CDN can be down independently of the vault; the inline
+    // fallback SVG keeps the grid legible in that case.
+    img.src = s.src || s.fallbackSrc || "";
+    img.alt = s.name || "Sticker";
+    img.loading = "lazy";
+    if (!s.src && s.fallbackSrc) img.dataset.fallback = "1";
+    if (s.src) {
+      // Only demote to the inline fallback when the CDN genuinely fails.
+      img.addEventListener("error", function () {
+        if (s.fallbackSrc && img.src !== s.fallbackSrc) img.src = s.fallbackSrc;
+      });
+    }
+    preview.appendChild(img);
+
+    if (s.isAnimated) {
+      var badge = document.createElement("span");
+      badge.className = "baba-anim-badge";
+      badge.textContent = "GIF";
+      preview.appendChild(badge);
+    }
+
+    var label = document.createElement("span");
+    label.className = "baba-name";
+    label.textContent = s.name || "Sticker";
+
+    item.appendChild(preview);
+    item.appendChild(label);
+    item.addEventListener("click", function () {
+      if (onPick) onPick(s);
+    });
+    return item;
+  }
+
+  function renderStickerGrid(container, stickers, emptyMessage) {
+    if (!container) return;
+    container.innerHTML = "";
+    if (!stickers || !stickers.length) {
+      showBabaGridStatus(container, "empty", emptyMessage || "No stickers available.");
       return;
     }
+    container.removeAttribute("data-load-state");
     stickers.forEach(function (s) {
-      var item = document.createElement("div");
-      item.className = "baba-item";
-      item.title = s.name;
-      item.dataset.slug = s.slug || s.id;
-      item.innerHTML =
-        '<div class="baba-preview"><img src="' + s.src + '" alt="' + s.name + '" loading="lazy"></div>' +
-        '<span class="baba-name">' + s.name + '</span>';
-      item.addEventListener("click", function () {
-        addStickerNode(s);
-        toggleBabaPanel(false);
-      });
-      babaCatalogGrid.appendChild(item);
+      container.appendChild(
+        buildBabaItem(s, function (sticker) {
+          addStickerNode(sticker);
+          toggleBabaPanel(false);
+        })
+      );
     });
+  }
+
+  function renderBabaCatalog(stickers) {
+    renderStickerGrid(babaCatalogGrid, stickers, "No stickers available.");
+  }
+
+  // ---------- Per-DID drawer ----------
+  // The DID itself is never sent by the browser: the view resolves it from the
+  // session, so this is just a same-origin GET that 401s when signed out.
+  var babaDrawerState = "idle";
+  function loadBabaDrawer(force) {
+    if (!babaDrawerGrid) return;
+    if (!SESSION_DID) {
+      renderStickerGrid(babaDrawerGrid, [], "Sign in to see your drawer.");
+      return;
+    }
+    if (babaDrawerState === "loaded" && !force) return;
+    if (babaDrawerState === "loading") return;
+    babaDrawerState = "loading";
+    showBabaGridStatus(babaDrawerGrid, "loading", "Loading your drawer…");
+
+    fetch("/canvas/api/stickers/drawer/")
+      .then(function (r) {
+        if (r.status === 401) {
+          babaDrawerState = "error";
+          showBabaGridStatus(babaDrawerGrid, "error", "Sign in to see your drawer.");
+          return null;
+        }
+        if (!r.ok) throw new Error("Drawer fetch " + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        if (!data) return;
+        babaDrawerState = "loaded";
+        if (data.source === "unavailable") {
+          showBabaGridStatus(
+            babaDrawerGrid,
+            "error",
+            "Sticker vault unavailable. Your stickers are safe — try again shortly.",
+            "Retry",
+            function () { loadBabaDrawer(true); }
+          );
+          return;
+        }
+        renderStickerGrid(babaDrawerGrid, data.stickers || [], "No stickers in your drawer yet.");
+      })
+      .catch(function (err) {
+        console.warn("Could not load /canvas/api/stickers/drawer/:", err);
+        babaDrawerState = "error";
+        showBabaGridStatus(
+          babaDrawerGrid,
+          "error",
+          "Could not load your drawer.",
+          "Retry",
+          function () { loadBabaDrawer(true); }
+        );
+      });
+  }
+
+  function initBabaDrawerTab() {
+    if (!babaDrawerTabBtn) return;
+    if (!SESSION_DID) {
+      babaDrawerTabBtn.hidden = true;
+      return;
+    }
+    babaDrawerTabBtn.hidden = false;
   }
 
   function loadBabaVault() {
@@ -2810,15 +2995,28 @@
       Object.assign(a, baseAttrs(node, base));
       var img = node.image();
       a.babaSlug = entry.babaSlug || null;
+      a.babaId = entry.babaId || null;
       a.src = entry.stickerSrc || (img && img.src ? img.src : null);
       a.mime = entry.mime || "image/png";
+      a.sha256 = entry.sha256 || null;
       a.naturalW = entry.naturalW || null;
       a.naturalH = entry.naturalH || null;
+      a.frameCount = entry.frameCount || null;
+      a.fps = entry.fps === undefined ? null : entry.fps;
+      a.fallbackSrc = entry.fallbackSrc || null;
       a.isAnimated = !!entry.isAnimated;
       if (entry.isAnimated) {
         var rt = gifs.get(entry.id);
-        a.frames = rt && rt.frames ? rt.frames.map(function (f) { return f.dataUrl || ""; }) : [];
-        a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
+        // A content-addressed CDN sticker is re-fetched from its canonical URL
+        // on load, so inlining every frame would only bloat manifest_data.
+        // Local/vault stickers have no canonical address and must inline.
+        if (entry.sha256 && entry.stickerSrc && /^https?:/i.test(entry.stickerSrc)) {
+          a.frames = [];
+          a.delays = [];
+        } else {
+          a.frames = rt && rt.frames ? rt.frames.map(function (f) { return f.dataUrl || ""; }) : [];
+          a.delays = rt && rt.frames ? rt.frames.map(function (f) { return f.delay; }) : [];
+        }
         a.gifW = rt && rt.canvas ? rt.canvas.width : a.width;
         a.gifH = rt && rt.canvas ? rt.canvas.height : a.height;
       }
@@ -3277,6 +3475,19 @@
     renderLayers();
   }
 
+  // Last-resort paint for a hydrated sticker whose canonical URL is
+  // unreachable: fall back to the inline poster shipped with the catalogue
+  // entry, so a saved project never opens with an invisible layer.
+  function hydrateStickerPoster(node, a) {
+    if (!node || !a || !a.fallbackSrc) return;
+    loadImage(a.fallbackSrc).then(function (img) {
+      node.image(img);
+      layer.batchDraw();
+    }, function () {
+      console.warn("Sticker poster fallback failed:", a.babaSlug || a.id);
+    });
+  }
+
   function createNodeFromAttrs(a) {
     var id = a.id || uid();
     var node;
@@ -3500,6 +3711,7 @@
             layer.batchDraw();
           }).catch(function () {
             if (hasEmbeddedFrames) loadFrameImages(a.frames, a.delays);
+            else hydrateStickerPoster(node, a);
           });
         } else {
           loadFrameImages(a.frames, a.delays);
@@ -3517,6 +3729,8 @@
           loadImage(a.src).then(function (img) {
             node.image(img);
             layer.batchDraw();
+          }, function () {
+            hydrateStickerPoster(node, a);
           });
         }
       }
@@ -3553,11 +3767,21 @@
       }
     } else if (a.type === "sticker") {
       extra.babaSlug = a.babaSlug || null;
+      extra.babaId = a.babaId || null;
+      extra.sha256 = a.sha256 || null;
       extra.stickerSrc = a.src || (a._sourceImage ? a._sourceImage.src : null);
       extra.mime = a.mime || "image/png";
       extra.naturalW = a.naturalW || null;
       extra.naturalH = a.naturalH || null;
+      extra.frameCount = a.frameCount || null;
+      extra.fps = a.fps === undefined ? null : a.fps;
+      extra.fallbackSrc = a.fallbackSrc || null;
       extra.isAnimated = !!a.isAnimated;
+      if (a.sha256 && extra.stickerSrc) {
+        // Restoring the content address is what lets the animated branch above
+        // take the `fetch(a.src)` path instead of the embedded-frame path.
+        extra.blossom = { url: extra.stickerSrc, sha256: a.sha256, mime: a.mime };
+      }
     } else if (a.type === "image" || a.type === "gif") {
       extra.mime = a.mime || null;
       extra.naturalW = a.naturalW || null;
@@ -4247,9 +4471,17 @@
         if (tab === "catalog") {
           if (babaCatalogTab) babaCatalogTab.hidden = false;
           if (babaVaultTab) babaVaultTab.hidden = true;
+          if (babaDrawerTab) babaDrawerTab.hidden = true;
+        } else if (tab === "drawer") {
+          if (babaCatalogTab) babaCatalogTab.hidden = true;
+          if (babaVaultTab) babaVaultTab.hidden = true;
+          if (babaDrawerTab) babaDrawerTab.hidden = false;
+          // Lazy: nobody pays for the drawer request unless they open it.
+          loadBabaDrawer();
         } else if (tab === "vault") {
           if (babaCatalogTab) babaCatalogTab.hidden = true;
           if (babaVaultTab) babaVaultTab.hidden = false;
+          if (babaDrawerTab) babaDrawerTab.hidden = true;
           loadBabaVault();
         }
       });
@@ -4968,6 +5200,7 @@
   setActiveColor(activeColor);
   setActiveOpacity(activeOpacity);
   renderRecentColors();
+  initBabaDrawerTab();
   if (projectId) loadProject();
   else restoreAutosaveDraft();
   seedHistory();

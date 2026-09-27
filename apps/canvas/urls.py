@@ -11,4 +11,5 @@ urlpatterns = [
     path("api/projects/<int:pk>/", views.project_detail, name="project_detail"),
     path("api/projects/<int:pk>/preview.png", views.project_preview_image, name="project_preview"),
     path("api/stickers/baba/", views.stickers_catalog, name="stickers_catalog"),
+    path("api/stickers/drawer/", views.stickers_drawer, name="api_stickers_drawer"),
 ]

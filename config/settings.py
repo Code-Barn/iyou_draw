@@ -69,6 +69,16 @@ ADMIN_DID = env(
     "ADMIN_DID", default="did:key:z6MknA51zaT8CpPx3qvAoqHDiXpSZnp4EqpQnw8FKbnbR5YV"
 )
 
+# --- Sticker vault (iyou_baba satellite) ---
+# The browser never talks to iyou_baba directly: it is reached server-side so the
+# dev loopback address resolves on the host, CORS/PNA preflights are irrelevant,
+# and the upstream schema is normalised (and escaped) exactly once.
+BABA_BASE_URL = env("BABA_BASE_URL", default="http://127.0.0.1:8016")
+BABA_TIMEOUT_SECONDS = env.float("BABA_TIMEOUT_SECONDS", default=3.0)
+BABA_CACHE_SECONDS = env.int("BABA_CACHE_SECONDS", default=300)
+# Drawers change less often than the canonical pack, so they get a shorter TTL.
+BABA_DRAWER_CACHE_SECONDS = env.int("BABA_DRAWER_CACHE_SECONDS", default=60)
+
 DATABASES = {"default": env.db("DATABASE_URL")}
 
 INSTALLED_APPS = [
