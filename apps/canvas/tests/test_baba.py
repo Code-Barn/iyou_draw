@@ -11,6 +11,7 @@ from django.test import TestCase, override_settings
 
 from canvas.baba import (
     _load_static_manifest,
+    fetch_official_volumes,
     fetch_user_drawer_packs,
     get_canonical_pack,
     get_user_drawer,
@@ -298,3 +299,70 @@ class FetchUserDrawerPacksTests(TestCase):
         with override_settings(BABA_BASE_URL=""):
             packs = fetch_user_drawer_packs("did:key:z6MkTest")
         self.assertEqual(packs, [])
+
+
+class FetchOfficialVolumesTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_fetches_and_normalizes_official_volumes(self):
+        payload = {
+            "pack": {
+                "id": "vol-1",
+                "title": "Doodles & Accents",
+                "slug": "doodles-and-accents",
+                "category_tag": "doodles",
+                "stickers": [CANONICAL_STICKER],
+            }
+        }
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: payload,
+            )
+            volumes = fetch_official_volumes()
+
+        self.assertEqual(len(volumes), 3)  # Three volume slugs requested
+        vol = volumes[0]
+        self.assertEqual(vol["id"], "vol-1")
+        self.assertEqual(vol["title"], "Doodles & Accents")
+        self.assertEqual(vol["slug"], "doodles-and-accents")
+        self.assertEqual(vol["category"], "doodles")
+        self.assertEqual(vol["sticker_count"], 1)
+        self.assertEqual(vol["stickers"][0]["name"], "Heart Sparkle")
+
+    def test_official_volumes_cached_for_subsequent_calls(self):
+        payload = {
+            "pack": {
+                "id": "vol-1",
+                "title": "Pixel Creatures",
+                "slug": "pixel-creatures",
+                "category_tag": "creatures",
+                "stickers": [CANONICAL_STICKER],
+            }
+        }
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: payload,
+            )
+            v1 = fetch_official_volumes()
+            v2 = fetch_official_volumes()
+            # 3 slugs fetched once on first call, second call served from cache
+            self.assertEqual(get.call_count, 3)
+            self.assertEqual(v1, v2)
+
+    def test_satellite_down_returns_empty_list(self):
+        import requests
+
+        with mock.patch("apps.canvas.baba.requests.get", side_effect=requests.ConnectionError()):
+            volumes = fetch_official_volumes()
+        self.assertEqual(volumes, [])
+
+    def test_blank_base_url_returns_empty_list(self):
+        with override_settings(BABA_BASE_URL=""):
+            volumes = fetch_official_volumes()
+        self.assertEqual(volumes, [])
+

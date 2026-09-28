@@ -292,6 +292,44 @@ def fetch_user_drawer_packs(user_did: str) -> list[dict]:
     return normalized_packs
 
 
+def fetch_official_volumes() -> list[dict]:
+    """
+    Fetch all public official volumes from upstream iyou_baba.
+    Caches response for 120 seconds to prevent unnecessary network round-trips.
+    """
+    cache_key = "baba_official_volumes"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    base_url = _base_url() or BABA_BASE_URL
+    if not base_url:
+        return []
+
+    volumes = []
+    volume_slugs = ["doodles-and-accents", "pixel-creatures", "expressive-reactions"]
+    for slug in volume_slugs:
+        v_url = f"{base_url}/api/v1/packs/{slug}/"
+        payload = _get_json(v_url)
+        if payload and isinstance(payload, dict):
+            p = payload.get("pack") if "pack" in payload else payload
+            if isinstance(p, dict):
+                stickers = [normalize_sticker(s) for s in p.get("stickers", []) if s]
+                stickers = [s for s in stickers if s is not None]
+                volumes.append({
+                    "id": p.get("id"),
+                    "title": p.get("title") or slug.replace("-", " ").title(),
+                    "slug": p.get("slug") or slug,
+                    "category": p.get("category_tag") or p.get("category", "preset"),
+                    "sticker_count": len(stickers),
+                    "stickers": stickers,
+                })
+
+    if volumes:
+        cache.set(cache_key, volumes, timeout=120)
+    return volumes
+
+
 def get_canonical_pack():
     """Return ``{"source": ..., "categories": [...], "stickers": [...]}``."""
     payload = _get_json(

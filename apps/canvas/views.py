@@ -116,6 +116,26 @@ def api_stickers_drawer(request):
 stickers_drawer = api_stickers_drawer
 
 
+def api_stickers_volumes(request):
+    """
+    Proxy endpoint returning the official curated preset volumes from iyou_baba.
+    Open to both authenticated and anonymous artists.
+    """
+    from .baba import fetch_official_volumes
+
+    volumes = fetch_official_volumes()
+    response = JsonResponse({
+        "success": True,
+        "total_volumes": len(volumes),
+        "volumes": volumes,
+    })
+    response["Cache-Control"] = "public, max-age=60"
+    return response
+
+
+stickers_volumes = api_stickers_volumes
+
+
 def project_preview_image(request, pk):
     project = get_object_or_404(CanvasProject, pk=pk)
     if project.thumbnail and project.thumbnail.startswith("data:image/"):

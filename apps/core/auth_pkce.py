@@ -7,7 +7,6 @@ from urllib.parse import urlencode
 
 import requests
 from django.conf import settings
-from django.contrib import auth
 from django.contrib.auth.backends import ModelBackend
 from django.http import HttpResponseRedirect
 from django.urls import reverse

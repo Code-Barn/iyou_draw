@@ -392,7 +392,11 @@ class StickersCatalogTests(TestCase):
         self.assertContains(response, 'id="baba-vault-grid"')
         self.assertContains(response, 'id="baba-drawer-grid"')
         self.assertContains(response, 'id="baba-tab-drawer"')
+        self.assertContains(response, 'id="baba-tab-volumes"')
         self.assertContains(response, 'id="baba-tab-essentials"')
+        self.assertContains(response, 'id="baba-volumes-container"')
+        self.assertContains(response, 'id="baba-volumes-loading"')
+        self.assertContains(response, 'id="baba-volumes-list"')
         self.assertContains(response, 'id="baba-drawer-container"')
         self.assertContains(response, 'id="baba-drawer-loading"')
         self.assertContains(response, 'id="baba-drawer-packs"')
@@ -400,6 +404,14 @@ class StickersCatalogTests(TestCase):
             response,
             'content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"',
         )
+
+    def test_studio_renders_volumes_tab(self):
+        response = self.client.get(reverse("canvas:studio"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="baba-tab-volumes"')
+        self.assertContains(response, 'id="baba-volumes-container"')
+        self.assertContains(response, 'id="baba-volumes-loading"')
+        self.assertContains(response, 'id="baba-volumes-list"')
 
     def test_studio_contains_story_mode_markup(self):
         response = self.client.get(reverse("canvas:studio"))
@@ -543,6 +555,62 @@ class StickersDrawerTests(TestCase):
             self.assertEqual(get.call_count, 1)
             self.client.get(reverse("canvas:api_stickers_drawer"))
             self.assertEqual(get.call_count, 1)
+
+
+class StickersVolumesTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_api_stickers_volumes_returns_curated_volumes(self):
+        payload = {
+            "pack": {
+                "id": "vol-1",
+                "title": "Doodles & Accents",
+                "slug": "doodles-and-accents",
+                "category_tag": "doodles",
+                "stickers": [
+                    {
+                        "id": "s-1",
+                        "slug": "star",
+                        "name": "Star",
+                        "src": "https://cdn.iyou.me/star.svg",
+                    }
+                ],
+            }
+        }
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: payload,
+            )
+            response = self.client.get(reverse("canvas:api_stickers_volumes"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "public, max-age=60")
+        data = response.json()
+        self.assertTrue(data["success"])
+        self.assertEqual(data["total_volumes"], 3)
+        self.assertEqual(len(data["volumes"]), 3)
+        vol = data["volumes"][0]
+        self.assertEqual(vol["id"], "vol-1")
+        self.assertEqual(vol["title"], "Doodles & Accents")
+        self.assertEqual(vol["slug"], "doodles-and-accents")
+        self.assertEqual(vol["sticker_count"], 1)
+
+    def test_api_stickers_volumes_accessible_anonymously(self):
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: {"pack": {"id": "v", "stickers": []}},
+            )
+            response = self.client.get(reverse("canvas:api_stickers_volumes"))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["success"])
+        self.assertIn("volumes", data)
+        self.assertIn("total_volumes", data)
 
 
 class ProjectPreviewTests(TestCase):

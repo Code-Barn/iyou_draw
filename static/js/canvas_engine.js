@@ -178,6 +178,9 @@
   var babaVaultGrid = document.getElementById("baba-vault-grid");
   var babaDrawerGrid = document.getElementById("baba-drawer-grid");
   var babaDrawerTabBtn = document.getElementById("baba-tab-drawer");
+  var babaVolumesTabBtn = document.getElementById("baba-tab-volumes");
+  var babaVolumesContainer = document.getElementById("baba-volumes-container");
+  var babaVolumesList = document.getElementById("baba-volumes-list");
   var babaFileInput = document.getElementById("baba-file-input");
   var babaCatalogTab = document.getElementById("baba-catalog-tab");
   var babaVaultTab = document.getElementById("baba-vault-tab");
@@ -2194,6 +2197,23 @@
     return item;
   }
 
+  function getVisibleViewportCenter() {
+    var ws = document.getElementById("workspace");
+    if (!ws || !stage) return { x: canvasW / 2, y: canvasH / 2 };
+    var wsR = ws.getBoundingClientRect();
+    var screenX = wsR.left + wsR.width / 2;
+    var screenY = wsR.top + wsR.height / 2;
+    var hr = hostRect();
+    var scale = stage.scaleX() || 1;
+    var x = (screenX - hr.left - stage.x()) / scale;
+    var y = (screenY - hr.top - stage.y()) / scale;
+    if (isNaN(x) || isNaN(y)) return { x: canvasW / 2, y: canvasH / 2 };
+    return {
+      x: Math.round(Math.max(0, Math.min(canvasW, x))),
+      y: Math.round(Math.max(0, Math.min(canvasH, y))),
+    };
+  }
+
   function renderStickerGrid(container, stickers, emptyMessage) {
     if (!container) return;
     container.innerHTML = "";
@@ -2205,7 +2225,8 @@
     stickers.forEach(function (s) {
       container.appendChild(
         buildBabaItem(s, function (sticker) {
-          addStickerNode(sticker);
+          var pos = (window.innerWidth <= 768) ? getVisibleViewportCenter() : undefined;
+          addStickerNode(sticker, pos);
           toggleBabaPanel(false);
         })
       );
@@ -2328,7 +2349,8 @@
 
       (pack.stickers || []).forEach(function (sticker) {
         var item = buildBabaItem(sticker, function (s) {
-          addStickerNode(s);
+          var pos = (window.innerWidth <= 768) ? getVisibleViewportCenter() : undefined;
+          addStickerNode(s, pos);
           toggleBabaPanel(false);
         });
         grid.appendChild(item);
@@ -2339,46 +2361,174 @@
     });
   }
 
+  // ---------- Official Preset Volumes ----------
+  var babaVolumesLoaded = false;
+  var babaVolumesLoading = false;
+
+  function loadOfficialVolumes(force) {
+    var loadingEl = document.getElementById("baba-volumes-loading");
+    var listEl = document.getElementById("baba-volumes-list");
+    if (!listEl) return;
+
+    if (babaVolumesLoaded && !force) return;
+    if (babaVolumesLoading) return;
+    babaVolumesLoading = true;
+
+    if (loadingEl) {
+      loadingEl.hidden = false;
+      loadingEl.classList.remove("hidden");
+    }
+
+    fetch("/canvas/api/stickers/volumes/")
+      .then(function (r) {
+        if (!r.ok) throw new Error("Volumes fetch " + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        babaVolumesLoading = false;
+        babaVolumesLoaded = true;
+        if (loadingEl) {
+          loadingEl.hidden = true;
+          loadingEl.classList.add("hidden");
+        }
+        renderOfficialVolumes(listEl, data);
+      })
+      .catch(function (err) {
+        babaVolumesLoading = false;
+        console.warn("Could not load /canvas/api/stickers/volumes/:", err);
+        if (loadingEl) {
+          loadingEl.hidden = true;
+          loadingEl.classList.add("hidden");
+        }
+        listEl.innerHTML = "";
+        var errCard = document.createElement("div");
+        errCard.className = "rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/70 dark:bg-rose-950/40 p-4 text-center text-xs text-rose-700 dark:text-rose-300";
+        errCard.innerHTML = '<p class="mb-2">Could not load curated volumes.</p><button type="button" class="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded font-mono text-xs">Retry</button>';
+        errCard.querySelector("button").addEventListener("click", function () {
+          loadOfficialVolumes(true);
+        });
+        listEl.appendChild(errCard);
+      });
+  }
+
+  function renderOfficialVolumes(listEl, data) {
+    listEl.innerHTML = "";
+    var volumes = (data && data.volumes) || [];
+    if (!volumes.length) {
+      var emptyCard = document.createElement("div");
+      emptyCard.className = "rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 p-5 text-center shadow-sm";
+      emptyCard.innerHTML =
+        '<div class="w-10 h-10 mx-auto mb-3 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 text-lg">📦</div>' +
+        '<h4 class="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1">No Curated Volumes Found</h4>' +
+        '<p class="text-xs text-slate-600 dark:text-slate-400">Official preset volumes are temporarily unavailable.</p>';
+      listEl.appendChild(emptyCard);
+      return;
+    }
+
+    volumes.forEach(function (vol) {
+      var section = document.createElement("div");
+      section.className = "volume-section space-y-2 pb-3 border-b border-slate-100 dark:border-slate-800/80 last:border-b-0";
+
+      var header = document.createElement("div");
+      header.className = "flex items-center justify-between px-1";
+
+      var titleWrap = document.createElement("div");
+      titleWrap.className = "flex items-center gap-1.5";
+
+      var icon = document.createElement("span");
+      icon.className = "text-fuchsia-500";
+      icon.textContent = "📦";
+      titleWrap.appendChild(icon);
+
+      var titleH4 = document.createElement("h4");
+      titleH4.className = "text-xs font-mono font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider";
+      titleH4.textContent = vol.title || "Preset Volume";
+      titleWrap.appendChild(titleH4);
+
+      var countSpan = document.createElement("span");
+      countSpan.className = "text-[10px] font-normal text-slate-500 dark:text-slate-400 ml-1";
+      countSpan.textContent = "(" + (vol.sticker_count || (vol.stickers && vol.stickers.length) || 0) + ")";
+      titleWrap.appendChild(countSpan);
+
+      header.appendChild(titleWrap);
+
+      if (vol.category) {
+        var badge = document.createElement("span");
+        badge.className = "px-1.5 py-0.5 text-[10px] font-mono uppercase rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300";
+        badge.textContent = vol.category;
+        header.appendChild(badge);
+      }
+
+      section.appendChild(header);
+
+      var grid = document.createElement("div");
+      grid.className = "baba-grid";
+
+      (vol.stickers || []).forEach(function (sticker) {
+        var item = buildBabaItem(sticker, function (s) {
+          var pos = (window.innerWidth <= 768) ? getVisibleViewportCenter() : undefined;
+          addStickerNode(s, pos);
+          toggleBabaPanel(false);
+        });
+        grid.appendChild(item);
+      });
+
+      section.appendChild(grid);
+      listEl.appendChild(section);
+    });
+  }
+
   // Alias loadBabaDrawer to loadSubscribedDrawer for backwards compatibility
   var loadBabaDrawer = loadSubscribedDrawer;
 
+  var BABA_TAB_ACTIVE = "baba-subtab px-2.5 py-1 text-xs font-mono font-bold rounded-lg transition-colors bg-fuchsia-600 text-white shrink-0";
+  var BABA_TAB_INACTIVE = "baba-subtab px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white shrink-0";
+
   function switchBabaTab(tab) {
     var tabEssentials = document.getElementById("baba-tab-essentials");
+    var tabVolumes = document.getElementById("baba-tab-volumes");
     var tabDrawer = document.getElementById("baba-tab-drawer");
     var catTab = document.getElementById("baba-catalog-tab");
+    var essentialsCont = document.getElementById("baba-essentials-container");
+    var volumesCont = document.getElementById("baba-volumes-container");
     var drawerCont = document.getElementById("baba-drawer-container");
 
+    var setVisible = function (el, visible) {
+      if (!el) return;
+      el.hidden = !visible;
+      if (visible) {
+        el.classList.remove("hidden");
+      } else {
+        el.classList.add("hidden");
+      }
+    };
+
     if (tab === "essentials" || tab === "catalog") {
-      if (tabEssentials) {
-        tabEssentials.className = "px-2.5 py-1 text-xs font-mono font-bold rounded-lg transition-colors bg-fuchsia-600 text-white";
-      }
-      if (tabDrawer) {
-        tabDrawer.className = "px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white";
-      }
-      if (catTab) {
-        catTab.hidden = false;
-        catTab.classList.remove("hidden");
-      }
-      if (drawerCont) {
-        drawerCont.hidden = true;
-        drawerCont.classList.add("hidden");
-      }
+      if (tabEssentials) tabEssentials.className = BABA_TAB_ACTIVE;
+      if (tabVolumes) tabVolumes.className = BABA_TAB_INACTIVE;
+      if (tabDrawer) tabDrawer.className = BABA_TAB_INACTIVE;
+      setVisible(catTab, true);
+      setVisible(essentialsCont, true);
+      setVisible(volumesCont, false);
+      setVisible(drawerCont, false);
       loadBabaCatalog();
+    } else if (tab === "volumes") {
+      if (tabVolumes) tabVolumes.className = BABA_TAB_ACTIVE;
+      if (tabEssentials) tabEssentials.className = BABA_TAB_INACTIVE;
+      if (tabDrawer) tabDrawer.className = BABA_TAB_INACTIVE;
+      setVisible(catTab, false);
+      setVisible(essentialsCont, false);
+      setVisible(volumesCont, true);
+      setVisible(drawerCont, false);
+      loadOfficialVolumes();
     } else if (tab === "drawer") {
-      if (tabDrawer) {
-        tabDrawer.className = "px-2.5 py-1 text-xs font-mono font-bold rounded-lg transition-colors bg-fuchsia-600 text-white";
-      }
-      if (tabEssentials) {
-        tabEssentials.className = "px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white";
-      }
-      if (catTab) {
-        catTab.hidden = true;
-        catTab.classList.add("hidden");
-      }
-      if (drawerCont) {
-        drawerCont.hidden = false;
-        drawerCont.classList.remove("hidden");
-      }
+      if (tabDrawer) tabDrawer.className = BABA_TAB_ACTIVE;
+      if (tabEssentials) tabEssentials.className = BABA_TAB_INACTIVE;
+      if (tabVolumes) tabVolumes.className = BABA_TAB_INACTIVE;
+      setVisible(catTab, false);
+      setVisible(essentialsCont, false);
+      setVisible(volumesCont, false);
+      setVisible(drawerCont, true);
       loadSubscribedDrawer();
     }
   }
@@ -5402,10 +5552,16 @@
     });
 
     var babaTabEssentials = document.getElementById("baba-tab-essentials");
+    var babaTabVolumes = document.getElementById("baba-tab-volumes");
     var babaTabDrawer = document.getElementById("baba-tab-drawer");
     if (babaTabEssentials) {
       babaTabEssentials.addEventListener("click", function () {
         switchBabaTab("essentials");
+      });
+    }
+    if (babaTabVolumes) {
+      babaTabVolumes.addEventListener("click", function () {
+        switchBabaTab("volumes");
       });
     }
     if (babaTabDrawer) {
@@ -5422,6 +5578,8 @@
         var tab = btn.dataset.tab;
         if (tab === "catalog") {
           switchBabaTab("essentials");
+        } else if (tab === "volumes") {
+          switchBabaTab("volumes");
         } else if (tab === "drawer") {
           switchBabaTab("drawer");
         } else if (tab === "vault") {

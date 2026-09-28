@@ -174,24 +174,39 @@
         </button>
       </div>
       <!-- Baba Drawer Tabs -->
-      <div class="flex items-center gap-1 p-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70">
+      <div class="flex items-center gap-1 p-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 shrink-0 overflow-x-auto">
         <button type="button" 
                 id="baba-tab-essentials" 
-                class="px-2.5 py-1 text-xs font-mono font-bold rounded-lg transition-colors bg-fuchsia-600 text-white">
+                class="baba-subtab px-2.5 py-1 text-xs font-mono font-bold rounded-lg transition-colors bg-fuchsia-600 text-white shrink-0">
           ⭐ Essentials
         </button>
         <button type="button" 
+                id="baba-tab-volumes" 
+                class="baba-subtab px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white shrink-0">
+          📦 Volumes
+        </button>
+        <button type="button" 
                 id="baba-tab-drawer" 
-                class="px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+                class="baba-subtab px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white shrink-0">
           📥 My Drawer
         </button>
       </div>
 
       <!-- Essentials Grid (Visible by default) -->
       <div class="baba-tab-content flex-1 overflow-y-auto" id="baba-catalog-tab">
-        <div class="baba-grid" id="baba-catalog-grid">
-          <!-- Dynamically hydrated from manifest -->
+        <div id="baba-essentials-container" class="h-full">
+          <div class="baba-grid" id="baba-catalog-grid">
+            <!-- Dynamically hydrated from manifest -->
+          </div>
         </div>
+      </div>
+
+      <!-- Container for Official Volumes (Hidden by default) -->
+      <div id="baba-volumes-container" class="hidden flex-1 overflow-y-auto p-3 space-y-4">
+        <div id="baba-volumes-loading" class="text-center py-6 text-xs font-mono text-slate-400 animate-pulse">
+          Loading curated volumes...
+        </div>
+        <div id="baba-volumes-list" class="space-y-4"></div>
       </div>
 
       <!-- Subscribed Drawer Container (Hidden by default) -->
