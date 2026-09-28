@@ -26,6 +26,10 @@ class StudioViewTests(TestCase):
         self.assertContains(response, 'id="brush-style-group"')
         self.assertContains(response, 'data-mode="glow"')
         self.assertContains(response, 'data-mode="rainbow"')
+        self.assertContains(response, 'id="selection-zorder-chips"')
+        self.assertContains(response, 'id="btn-zorder-up"')
+        self.assertContains(response, 'id="btn-zorder-down"')
+        self.assertContains(response, 'id="btn-node-delete"')
 
     def test_studio_passes_manifest_to_context(self):
         project = CanvasProject.objects.create(

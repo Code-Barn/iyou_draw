@@ -229,6 +229,7 @@
   var zOrderChips = document.getElementById("selection-zorder-chips");
   var btnZOrderUp = document.getElementById("btn-zorder-up");
   var btnZOrderDown = document.getElementById("btn-zorder-down");
+  var btnNodeDelete = document.getElementById("btn-node-delete");
   var zOrderRafId = null;
 
   // Video import mode prompt + animated export duration
@@ -303,6 +304,7 @@
   var panStartX = 0;
   var panStartY = 0;
   var didPan = false;
+  var panelDismissedAt = 0;
   var touchState = { active: false, dist: 0, midX: 0, midY: 0 };
 
   function uid() {
@@ -2583,7 +2585,7 @@
   }
 
   function onStageClick() {
-    if (didPan) return;
+    if (didPan || (Date.now() - panelDismissedAt < 350)) return;
     if (tool === "bucket") {
       handleBucketClick();
       return;
@@ -3424,6 +3426,45 @@
     }, 100);
   }
 
+  function triggerNativeDownload(blob, filename) {
+    downloadBlob(blob, filename);
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    var parts = dataUrl.split(",");
+    var mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/png";
+    var bstr = atob(parts[1]);
+    var n = bstr.length;
+    var u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    return new Blob([u8arr], { type: mime });
+  }
+
+  function dispatchExportFile(blob, fileName, mimeType) {
+    mimeType = mimeType || blob.type || "application/octet-stream";
+    try {
+      if (typeof navigator !== "undefined" && typeof File !== "undefined" && navigator.canShare && window.innerWidth <= 768) {
+        var file = new File([blob], fileName, { type: mimeType });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({
+            files: [file],
+            title: fileName,
+          }).catch(function (err) {
+            if (err && err.name !== "AbortError") {
+              triggerNativeDownload(blob, fileName);
+            }
+          });
+          return;
+        }
+      }
+    } catch (err) {
+      // In case File constructor or canShare throws
+    }
+    triggerNativeDownload(blob, fileName);
+  }
+
   function exportJson() {
     var manifest = buildManifest();
     var blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
@@ -3450,12 +3491,9 @@
         height: canvasH,
       });
       var dataUrl = snapCanvas.toDataURL("image/png");
-      var a = document.createElement("a");
-      a.href = dataUrl;
-      a.download = (titleInput.value.trim() || "collage") + ".png";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      var fileName = (titleInput.value.trim() || "collage") + ".png";
+      var blob = dataUrlToBlob(dataUrl);
+      dispatchExportFile(blob, fileName, "image/png");
     } finally {
       if (transformer) transformer.visible(prevTransVis);
       stage.scale(savedScale);
@@ -3648,7 +3686,8 @@
       var type = mime || "video/webm";
       var blob = new Blob(chunks, { type: type });
       if (blob.size > 0) {
-        downloadBlob(blob, "iyou_draw_export_" + exportTimestamp() + ".webm");
+        var videoFileName = "iyou_draw_export_" + exportTimestamp() + ".webm";
+        dispatchExportFile(blob, videoFileName, type);
         showExportBadge("✓ Exported " + formatDuration(duration));
         setTimeout(hideExportBadge, 3000);
       } else {
@@ -4194,6 +4233,27 @@
   }
 
   stage.on("pointerdown", function (e) {
+    var babaPanel = document.getElementById("baba-panel");
+    var shapesPanel = document.getElementById("shapes-panel");
+    var didDismiss = false;
+
+    if (babaPanel && (babaPanel.classList.contains("open") || (!babaPanel.hidden && !babaPanel.classList.contains("hidden")))) {
+      closeBabaPanel();
+      didDismiss = true;
+    }
+    if (shapesPanel && (shapesPanel.classList.contains("open") || (!shapesPanel.hidden && !shapesPanel.classList.contains("hidden")))) {
+      closeShapesPanel();
+      didDismiss = true;
+    }
+
+    if (didDismiss) {
+      panelDismissedAt = Date.now();
+      // Consume the event so we do not drop stray brush strokes or text on the canvas
+      if (e.evt && e.evt.preventDefault) e.evt.preventDefault();
+      if (e.evt && e.evt.stopPropagation) e.evt.stopPropagation();
+      return;
+    }
+
     if (isSpaceDown || (e.evt && e.evt.button === 1) || touchState.active) {
       return;
     }
@@ -5343,26 +5403,35 @@
     var vw = window.innerWidth || document.documentElement.clientWidth;
     var vh = window.innerHeight || document.documentElement.clientHeight;
     var hud = document.getElementById("story-mode-hud");
-    var hudBox = hud ? hud.getBoundingClientRect() : null;
-    var hudBottom = hudBox ? hudBox.bottom + 12 : 56;
-    var chipW = zOrderChips.offsetWidth || 168;
-    var chipH = zOrderChips.offsetHeight || 30;
+    var hudBox = hud && !hud.classList.contains("hidden") ? hud.getBoundingClientRect() : null;
+    var header = document.querySelector(".studio-header") || document.getElementById("studio-header");
+    var headerBox = header ? header.getBoundingClientRect() : null;
+    var hudBottom = hudBox ? hudBox.bottom + 12 : (headerBox ? headerBox.bottom + 12 : 56);
+    hudBottom = Math.max(hudBottom, 70);
+
+    var chipW = zOrderChips.offsetWidth || 104;
+    var chipH = zOrderChips.offsetHeight || 36;
     var halfW = chipW / 2;
     var box = selectionScreenRect();
 
-    // Default anchor: horizontally centered directly beneath the Story HUD.
+    // Default anchor: horizontally centered directly beneath header / HUD
     var centerX = vw / 2;
     var top = hudBottom;
 
     if (box && box.width > 1 && box.height > 1) {
       var onScreen = box.bottom > 0 && box.top < vh && box.right > 0 && box.left < vw;
       if (onScreen) {
-        var above = box.top - 16 - chipH;
-        var below = box.bottom + 16;
         centerX = box.left + box.width / 2;
-        if (above >= hudBottom) top = above;
-        else if (below + chipH <= vh - 12) top = below;
-        else { centerX = vw / 2; top = hudBottom; }
+        var above = box.top - 14 - chipH;
+        var below = box.bottom + 14;
+
+        if (above >= 70 && above >= hudBottom) {
+          top = above;
+        } else if (below + chipH <= vh - 12) {
+          top = below;
+        } else {
+          top = Math.max(70, hudBottom);
+        }
       }
     }
 
@@ -5374,6 +5443,8 @@
     zOrderChips.style.left = Math.round(clamp(centerX, minX, maxX)) + "px";
     zOrderChips.style.top = Math.round(clamp(top, minY, maxY)) + "px";
   }
+
+  var updateSelectionChipsPosition = positionZOrderChips;
 
   function scheduleZOrderChips() {
     if (!zOrderChips || zOrderRafId !== null) return;
@@ -5399,13 +5470,13 @@
   }
 
   function syncZOrderChips() {
-    if (isStoryMode() && selectedId) showZOrderChips();
+    if (selectedId) showZOrderChips();
     else hideZOrderChips();
   }
 
   // 'up' = forward (toward layers[0], the top of the stack), 'down' = backward.
   function nudgeSelectionZOrder(dir) {
-    if (!selectedId || !isStoryMode()) return;
+    if (!selectedId) return;
     var idx = layers.findIndex(function (entry) { return entry.id === selectedId; });
     if (idx < 0) return;
     var delta = dir === "up" ? -1 : 1;
@@ -5415,6 +5486,7 @@
     layer.batchDraw();
     syncZOrderChipStates();
     positionZOrderChips();
+    pushHistory();
   }
 
   if (btnZOrderUp) {
@@ -5427,6 +5499,19 @@
     btnZOrderDown.addEventListener("click", function (e) {
       e.stopPropagation();
       nudgeSelectionZOrder("down");
+    });
+  }
+  if (btnNodeDelete) {
+    btnNodeDelete.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (selectedId) {
+        var id = selectedId;
+        removeEntry(id);
+        deselect();
+        layer.batchDraw();
+        pushHistory();
+      }
     });
   }
 
