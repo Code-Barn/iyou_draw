@@ -3,10 +3,15 @@
 
   var PRESETS = { "9:16": [1080, 1920], "1:1": [1080, 1080], "16:9": [1920, 1080] };
   var FONTS = {
-    sans: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
-    serif: "Georgia, 'Times New Roman', serif",
-    mono: "'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
-    script: "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', cursive"
+    sans: "Inter, sans-serif",
+    anton: "'Anton', sans-serif",
+    comic: "'Comic Neue', cursive",
+    caveat: "'Caveat', cursive",
+    arcade: "'Press Start 2P', monospace",
+    playfair: "'Playfair Display', serif",
+    serif: "'Playfair Display', serif",
+    mono: "'Press Start 2P', monospace",
+    script: "'Caveat', cursive"
   };
   var PILL_PAD_X = 18;
   var PILL_PAD_Y = 10;
@@ -129,7 +134,8 @@
   var undoBtn = document.getElementById("btn-undo");
   var redoBtn = document.getElementById("btn-redo");
   var textToolbar = document.getElementById("text-toolbar");
-  var ttFont = document.getElementById("tt-font");
+  var textFontFamily = document.getElementById("text-font-family") || document.getElementById("tt-font");
+  var ttFont = textFontFamily;
   var ttSizeRange = document.getElementById("tt-size-range");
   var ttSizeNum = document.getElementById("tt-size-num");
   var ttFill = document.getElementById("tt-fill");
@@ -268,7 +274,7 @@
   // Single source of truth for the active color: the global color pip drives
   // brush strokes, bucket fills, shapes, and text together.
   var activeColor = "#d946ef";
-  var appState = { activeColor: activeColor, brushSize: 5 };
+  var appState = { activeColor: activeColor, brushSize: 5, activeFontFamily: "Inter, sans-serif" };
   var activeBrushSize = 5;
   var activeOpacity = 1;
   var recentColors = [];
@@ -532,12 +538,14 @@
   }
 
   function createTextNode(a) {
+    var rawFont = a.fontFamily || (appState && appState.activeFontFamily) || FONTS.sans;
+    var resolvedFont = FONTS[rawFont] || rawFont;
     var text = new Konva.Text({
       x: a.background ? PILL_PAD_X : (a.x || 0),
       y: a.background ? PILL_PAD_Y : (a.y || 0),
       text: a.text || "",
       fontSize: a.fontSize || 64,
-      fontFamily: a.fontFamily || FONTS.sans,
+      fontFamily: resolvedFont,
       fontStyle: a.fontStyle,
       fontVariant: a.fontVariant,
       fill: a.fill || "#ffffff",
@@ -802,7 +810,7 @@
       y: y,
       text: initialText,
       fontSize: 64,
-      fontFamily: FONTS.sans,
+      fontFamily: (appState && appState.activeFontFamily) || FONTS.sans,
       fill: "#ffffff"
     });
     layer.add(node);
@@ -2613,6 +2621,44 @@
     return "sans";
   }
 
+  function syncFontFamilySelect(family) {
+    if (!textFontFamily) return;
+    if (!family) {
+      textFontFamily.value = "Inter, sans-serif";
+      return;
+    }
+    // Direct match against option value
+    for (var i = 0; i < textFontFamily.options.length; i++) {
+      if (textFontFamily.options[i].value === family) {
+        textFontFamily.value = family;
+        return;
+      }
+    }
+    // Normalized comparison (strip quotes and spaces)
+    var famLower = family.toLowerCase().replace(/['"\s]/g, "");
+    for (var j = 0; j < textFontFamily.options.length; j++) {
+      var optLower = textFontFamily.options[j].value.toLowerCase().replace(/['"\s]/g, "");
+      if (optLower === famLower) {
+        textFontFamily.value = textFontFamily.options[j].value;
+        return;
+      }
+    }
+    // Heuristic partial matching
+    if (famLower.indexOf("anton") !== -1) {
+      textFontFamily.value = "'Anton', sans-serif";
+    } else if (famLower.indexOf("comic") !== -1) {
+      textFontFamily.value = "'Comic Neue', cursive";
+    } else if (famLower.indexOf("caveat") !== -1 || famLower.indexOf("script") !== -1) {
+      textFontFamily.value = "'Caveat', cursive";
+    } else if (famLower.indexOf("pressstart") !== -1 || famLower.indexOf("mono") !== -1 || famLower.indexOf("arcade") !== -1) {
+      textFontFamily.value = "'Press Start 2P', monospace";
+    } else if (famLower.indexOf("playfair") !== -1 || famLower.indexOf("serif") !== -1) {
+      textFontFamily.value = "'Playfair Display', serif";
+    } else {
+      textFontFamily.value = "Inter, sans-serif";
+    }
+  }
+
   function hideTextToolbar() {
     if (textToolbar) textToolbar.hidden = true;
   }
@@ -2625,7 +2671,12 @@
     }
     var text = entryText(entry);
     var bg = entry.node.pillRect ? (entry.background || {}) : null;
-    ttFont.value = fontKeyFor(text.fontFamily());
+    var currentFont = text.fontFamily() || FONTS.sans;
+    appState.activeFontFamily = currentFont;
+    syncFontFamilySelect(currentFont);
+    if (ttFont && ttFont !== textFontFamily) {
+      ttFont.value = fontKeyFor(currentFont);
+    }
     ttSizeRange.value = text.fontSize() || 64;
     ttSizeNum.value = text.fontSize() || 64;
     ttFill.value = normalizeColor(text.fill(), "#ffffff");
@@ -2853,6 +2904,10 @@
     TEXT_ATTRS.forEach(function (k) {
       if (k in changes && text[k]) text[k](changes[k]);
     });
+    if ("fontFamily" in changes) {
+      appState.activeFontFamily = changes.fontFamily;
+      syncFontFamilySelect(changes.fontFamily);
+    }
     if (entry.node.pillRect) {
       var bg = entry.background || { fill: "#4f8cff" };
       if ("bgFill" in changes) bg.fill = changes.bgFill;
@@ -2862,6 +2917,7 @@
       entry.node.pillRect.fill(bg.fill);
       layoutPill(entry.node);
     }
+    stage.batchDraw();
     layer.batchDraw();
   }
 
@@ -4140,10 +4196,50 @@
   function bindToolbar() {
     if (!textToolbar) return;
 
-    ttFont.addEventListener("change", function () {
-      applyTextStyle({ fontFamily: FONTS[ttFont.value] || FONTS.sans });
-      pushHistory();
-    });
+    if (textFontFamily) {
+      textFontFamily.addEventListener("change", function () {
+        var selectedFont = textFontFamily.value;
+        appState.activeFontFamily = selectedFont;
+        var entry = selectedTextEntry();
+        if (entry) {
+          var node = entryText(entry);
+          if (node && typeof node.fontFamily === "function") {
+            node.fontFamily(selectedFont);
+          }
+          if (entry.node && typeof entry.node.fontFamily === "function") {
+            entry.node.fontFamily(selectedFont);
+          }
+          if (entry.node && entry.node.pillRect) {
+            layoutPill(entry.node);
+          }
+          stage.batchDraw();
+          layer.batchDraw();
+          pushHistory();
+        }
+      });
+    } else if (ttFont) {
+      ttFont.addEventListener("change", function () {
+        var selectedFont = FONTS[ttFont.value] || ttFont.value || FONTS.sans;
+        appState.activeFontFamily = selectedFont;
+        syncFontFamilySelect(selectedFont);
+        var entry = selectedTextEntry();
+        if (entry) {
+          var node = entryText(entry);
+          if (node && typeof node.fontFamily === "function") {
+            node.fontFamily(selectedFont);
+          }
+          if (entry.node && typeof entry.node.fontFamily === "function") {
+            entry.node.fontFamily(selectedFont);
+          }
+          if (entry.node && entry.node.pillRect) {
+            layoutPill(entry.node);
+          }
+          stage.batchDraw();
+          layer.batchDraw();
+          pushHistory();
+        }
+      });
+    }
 
     ttSizeRange.addEventListener("input", function () {
       ttSizeNum.value = ttSizeRange.value;

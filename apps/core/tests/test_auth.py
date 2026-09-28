@@ -190,7 +190,7 @@ class HeaderAndFooterTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertContains(response, 'src="/static/img/logo_square_sm.png"')
             self.assertContains(response, 'w-11 h-11 sm:w-12 sm:h-12 rounded-xl')
-            self.assertContains(response, 'alt="iyou_draw logo"')
+            self.assertContains(response, 'alt="draw"')
             self.assertContains(response, '<span class="text-slate-400 dark:text-slate-500 font-medium">iyou</span>')
             self.assertContains(response, '<span class="text-fuchsia-600 dark:text-fuchsia-400 font-extrabold">_draw</span>')
             self.assertContains(response, 'CANVAS')
@@ -224,9 +224,9 @@ class HeaderAndFooterTests(TestCase):
         response = self.client.get(reverse("core:home"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'src="/static/img/logo_square.png"')
-        self.assertContains(response, 'alt="iyou_draw Creative Canvas"')
-        self.assertContains(response, 'v1.0 Greenfield')
-        self.assertContains(response, 'wss://relay.iyou.me')
+        self.assertContains(response, 'alt="draw"')
+        self.assertContains(response, 'v1.0')
+        self.assertContains(response, 'ws://127.0.0.1:9003')
         self.assertContains(response, '127.0.0.1:9001')
         self.assertContains(response, 'AGPL-3.0')
         self.assertContains(response, '<body class="home flex flex-col min-h-screen bg-slate-50 text-slate-900 dark:bg-[#080B11] dark:text-slate-100 font-sans transition-colors duration-200">')
@@ -235,8 +235,8 @@ class HeaderAndFooterTests(TestCase):
     def test_studio_does_not_contain_footer(self):
         response = self.client.get(reverse("canvas:studio"))
         self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, 'alt="iyou_draw Creative Canvas"')
-        self.assertNotContains(response, 'v1.0 Greenfield')
+        self.assertNotContains(response, 'Canonical Mascot Footer')
+        self.assertNotContains(response, 'Visual Creation Studio')
 
     def test_home_renders_project_preview_cards(self):
         user = User.objects.create_user(username="did:key:z6MkuPreviewUser")

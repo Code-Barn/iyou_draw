@@ -21,6 +21,8 @@ class StudioViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "canvas/studio.html")
         self.assertIsNone(response.context["project"])
+        self.assertContains(response, 'id="text-font-family"')
+        self.assertContains(response, "fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@600&family=Comic+Neue:wght@700&family=Inter:wght@600&family=Playfair+Display:wght@700&family=Press+Start+2P&display=swap")
 
     def test_studio_passes_manifest_to_context(self):
         project = CanvasProject.objects.create(
