@@ -34,6 +34,7 @@
     rect: "Rectangle",
     circle: "Circle",
     star: "Star",
+    line: "Line",
     arrow: "Arrow",
     bubble: "Speech Bubble"
   };
@@ -42,6 +43,7 @@
     rect: "▭",
     circle: "●",
     star: "★",
+    line: "╱",
     arrow: "→",
     bubble: "💬"
   };
@@ -157,6 +159,9 @@
   var qpRecentSwatches = document.getElementById("qp-recent-swatches");
   var brushSizeInput = document.getElementById("brush-size");
   var brushSizeLabel = document.getElementById("brush-size-label");
+  var qpAdjustRow = document.getElementById("qp-adjust-row");
+  var toolColorPip = document.getElementById("tool-color-pip");
+  var globalNativeColorPicker = document.getElementById("global-native-color-picker");
   var opacityInput = document.getElementById("opacity");
   var opacityLabel = document.getElementById("opacity-label");
   var babaPanel = document.getElementById("baba-panel");
@@ -260,7 +265,10 @@
   var layers = [];
   var selectedId = null;
   var tool = "select";
-  var activeColor = "#ffffff";
+  // Single source of truth for the active color: the global color pip drives
+  // brush strokes, bucket fills, shapes, and text together.
+  var activeColor = "#d946ef";
+  var appState = { activeColor: activeColor, brushSize: 5 };
   var activeBrushSize = 5;
   var activeOpacity = 1;
   var recentColors = [];
@@ -272,6 +280,7 @@
   var videos = new Map();
   var blossomPending = [];
   var rafId = null;
+  var resizeRaf = null;
   var historyStates = [];
   var historyIndex = -1;
   var recording = true;
@@ -340,11 +349,27 @@
       3
     );
     updateStageDimensions(scale);
-    workspace.scrollLeft = Math.max(0, (workspace.scrollWidth - workspace.clientWidth) / 2);
-    var scaledH = Math.round(canvasH * scale);
-    var topPad = isStory ? 0 : 80;
-    var targetScrollTop = Math.max(0, topPad - Math.max(0, (ws.height - scaledH) / 2));
-    workspace.scrollTop = targetScrollTop;
+    requestAnimationFrame(function () {
+      centerStage();
+    });
+  }
+
+  function centerStage() {
+    var ws = document.getElementById("workspace");
+    if (!ws) return;
+
+    // Center horizontally: equal scroll margins on both sides.
+    var maxScrollX = ws.scrollWidth - ws.clientWidth;
+    if (maxScrollX > 0) {
+      ws.scrollLeft = Math.round(maxScrollX / 2);
+    }
+
+    // Center vertically so the artboard clears the floating dock while keeping
+    // equal breathing room above and below.
+    var maxScrollY = ws.scrollHeight - ws.clientHeight;
+    if (maxScrollY > 0) {
+      ws.scrollTop = Math.round(maxScrollY / 2);
+    }
   }
 
   function zoomBy(factor, point) {
@@ -818,7 +843,7 @@
           x: cx,
           y: cy,
           radius: Math.min(w, h) / 2,
-          fill: s.fill,
+          fill: appState.activeColor,
           stroke: s.stroke,
           strokeWidth: s.strokeWidth,
           shadowColor: s.shadowColor,
@@ -835,7 +860,7 @@
           numPoints: 5,
           innerRadius: 42,
           outerRadius: 100,
-          fill: s.fill,
+          fill: appState.activeColor,
           stroke: s.stroke,
           strokeWidth: s.strokeWidth,
           shadowColor: s.shadowColor,
@@ -847,17 +872,27 @@
         break;
       case "arrow":
         node = new Konva.Arrow({
-          points: [x, cy, x + w, cy],
-          pointerLength: 30,
-          pointerWidth: 26,
-          fill: s.fill,
-          stroke: s.fill,
-          strokeWidth: 12,
-          shadowColor: s.shadowColor,
-          shadowOpacity: s.shadowOpacity,
-          shadowBlur: s.shadowBlur,
-          shadowOffsetX: s.shadowOffsetX,
-          shadowOffsetY: s.shadowOffsetY,
+          x: cx - 80,
+          y: cy,
+          points: [0, 0, 160, 0],
+          pointerLength: 12,
+          pointerWidth: 12,
+          fill: appState.activeColor,
+          stroke: appState.activeColor,
+          strokeWidth: appState.activeBrushSize || 4,
+          draggable: true,
+        });
+        break;
+      case "line":
+        node = new Konva.Line({
+          x: cx - 80,
+          y: cy,
+          points: [0, 0, 160, 0],
+          stroke: appState.activeColor,
+          strokeWidth: appState.activeBrushSize || 4,
+          lineCap: "round",
+          lineJoin: "round",
+          draggable: true,
         });
         break;
       case "bubble":
@@ -865,7 +900,7 @@
           x: x + 30,
           y: y - 10,
           data: BUBBLE_PATH,
-          fill: s.fill,
+          fill: appState.activeColor,
           stroke: s.stroke,
           strokeWidth: s.strokeWidth,
           shadowColor: s.shadowColor,
@@ -882,7 +917,7 @@
           width: w,
           height: h,
           cornerRadius: 12,
-          fill: s.fill,
+          fill: appState.activeColor,
           stroke: s.stroke,
           strokeWidth: s.strokeWidth,
           shadowColor: s.shadowColor,
@@ -1534,9 +1569,12 @@
   function updateContextualShelf() {
     if (!contextualShelf) return;
 
-    var isBrushTool = (tool === "brush" || tool === "eraser");
+    var isBrushTool = (tool === "brush" || tool === "eraser" || tool === "bucket");
     if (brushToolbar) {
       brushToolbar.hidden = !isBrushTool;
+    }
+    if (qpAdjustRow) {
+      qpAdjustRow.hidden = tool === "bucket";
     }
 
     var hasText = textToolbar && !textToolbar.hidden;
@@ -1566,16 +1604,21 @@
     updateContextualShelf();
   }
 
+  var shapesCloseTimer = null;
+
   function closeShapesPanel() {
     var panel = document.getElementById("shapes-panel");
     var toolBtn = document.getElementById("tool-shapes");
     if (panel) {
       panel.classList.remove("open");
-      panel.classList.add("hidden");
-      panel.hidden = true;
+      window.clearTimeout(shapesCloseTimer);
+      shapesCloseTimer = window.setTimeout(function () {
+        panel.classList.add("hidden");
+        panel.hidden = true;
+        updateContextualShelf();
+      }, 260);
     }
     if (toolBtn) toolBtn.classList.remove("active");
-    updateContextualShelf();
   }
 
   function toggleShapesPanel(show) {
@@ -1586,9 +1629,12 @@
       closeShapesPanel();
       return;
     }
+    window.clearTimeout(shapesCloseTimer);
     shapesPanel.hidden = false;
     shapesPanel.classList.remove("hidden");
-    shapesPanel.classList.add("open");
+    requestAnimationFrame(function () {
+      shapesPanel.classList.add("open");
+    });
     if (toolShapes) toolShapes.classList.add("active");
     if (babaPanel && (!babaPanel.hidden || babaPanel.classList.contains("open"))) closeBabaPanel();
     toggleLayersPanel(false);
@@ -1937,7 +1983,10 @@
 
   function setActiveColor(color) {
     activeColor = color;
+    appState.activeColor = color;
     if (primaryColorPicker) primaryColorPicker.value = color;
+    if (toolColorPip) toolColorPip.style.backgroundColor = color;
+    if (globalNativeColorPicker) globalNativeColorPicker.value = normalizeColor(color, "#d946ef");
     updateSwatchActive(color);
     var textEntry = selectedTextEntry();
     if (textEntry) {
@@ -1947,7 +1996,7 @@
     var shapeEntry = selectedId && layerMap.get(selectedId);
     if (shapeEntry && shapeEntry.type === "shape") {
       shapeEntry.node.fill(color);
-      if (shapeEntry.shapeType === "arrow") shapeEntry.node.stroke(color);
+      if (shapeEntry.shapeType === "arrow" || shapeEntry.shapeType === "line") shapeEntry.node.stroke(color);
       if (stFill) stFill.value = color;
     }
     layer.batchDraw();
@@ -2407,7 +2456,7 @@
         entryText(entry).fill(activeColor);
       } else {
         entry.node.fill(activeColor);
-        if (entry.shapeType === "arrow") entry.node.stroke(activeColor);
+        if (entry.shapeType === "arrow" || entry.shapeType === "line") entry.node.stroke(activeColor);
       }
       layer.batchDraw();
       selectNode(entry.id);
@@ -2615,7 +2664,7 @@
     if (!entry || entry.type !== "shape") return;
     var node = entry.node;
     if ("fill" in changes) node.fill(changes.fill);
-    if (entry.shapeType === "arrow") {
+    if (entry.shapeType === "arrow" || entry.shapeType === "line") {
       if ("fill" in changes) node.stroke(changes.fill);
       if ("strokeWidth" in changes && changes.strokeWidth > 0) node.strokeWidth(changes.strokeWidth);
     } else {
@@ -2937,6 +2986,8 @@
         Object.assign(a, baseAttrs(node, shapeBase.concat(["numPoints", "innerRadius", "outerRadius"])));
       } else if (a.shapeType === "arrow") {
         Object.assign(a, baseAttrs(node, shapeBase.concat(["points", "pointerLength", "pointerWidth"])));
+      } else if (a.shapeType === "line") {
+        Object.assign(a, baseAttrs(node, shapeBase.concat(["points", "lineCap", "lineJoin"])));
       } else if (a.shapeType === "bubble") {
         Object.assign(a, baseAttrs(node, shapeBase.concat(["data"])));
       } else {
@@ -3519,6 +3570,17 @@
             pointerLength: a.pointerLength || 30,
             pointerWidth: a.pointerWidth || 26,
             stroke: a.fill || a.stroke
+          }, s));
+          break;
+        case "line":
+          node = new Konva.Line(Object.assign({
+            x: a.x || 0,
+            y: a.y || 0,
+            points: a.points || [a.x || 0, a.y || 0, (a.x || 0) + 220, a.y || 0],
+            stroke: a.fill || a.stroke,
+            strokeWidth: a.strokeWidth || s.strokeWidth,
+            lineCap: a.lineCap || "round",
+            lineJoin: a.lineJoin || "round"
           }, s));
           break;
         case "bubble":
@@ -4643,6 +4705,24 @@
     });
   }
 
+  // Global color pip drives the native color input; both funnel through
+  // setActiveColor so brush, bucket, shapes, and text share one color.
+  if (toolColorPip) {
+    toolColorPip.addEventListener("click", function () {
+      if (globalNativeColorPicker) globalNativeColorPicker.click();
+    });
+  }
+  if (globalNativeColorPicker) {
+    globalNativeColorPicker.addEventListener("input", function () {
+      setActiveColor(globalNativeColorPicker.value);
+      addRecentColor(globalNativeColorPicker.value);
+    });
+    globalNativeColorPicker.addEventListener("change", function () {
+      var sel = selectedId && layerMap.get(selectedId);
+      if (sel && (sel.type === "text" || sel.type === "shape")) pushHistory();
+    });
+  }
+
   function bindSwatchClicks(container) {
     if (!container) return;
     container.addEventListener("click", function (e) {
@@ -4659,6 +4739,7 @@
   if (brushSizeInput) {
     brushSizeInput.addEventListener("input", function () {
       activeBrushSize = parseInt(brushSizeInput.value, 10) || 5;
+      appState.brushSize = activeBrushSize;
       if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
     });
   }
@@ -5056,6 +5137,17 @@
   stage.on("dragmove transform", scheduleZOrderChips);
   workspace.addEventListener("scroll", scheduleZOrderChips);
   window.addEventListener("resize", scheduleZOrderChips);
+
+  // Re-fit and re-center the artboard on window resize / orientation changes.
+  window.addEventListener("resize", function () {
+    if (resizeRaf) cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(function () {
+      fitStage();
+    });
+  });
+  window.addEventListener("orientationchange", function () {
+    fitStage();
+  });
 
   // Gestures that end with a stray click must never auto-collapse the rail.
   var dockDismissSuppressedUntil = 0;

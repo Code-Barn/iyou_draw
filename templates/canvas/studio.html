@@ -307,7 +307,7 @@
             <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6" title="#3b82f6"></button>
           </div>
         </div>
-        <div class="qp-row">
+        <div class="qp-row" id="qp-adjust-row">
           <div class="qp-recent" id="qp-recent" hidden>
             <span class="qp-recent-label">Recent</span>
             <div class="qp-recent-swatches" id="qp-recent-swatches"></div>
@@ -361,27 +361,36 @@
       <div class="shapes-panel" id="shapes-panel" hidden>
         <div class="flex items-center justify-between mb-2">
           <h3 class="shapes-panel-title">Shapes</h3>
-          <button type="button" id="shapes-close" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Close Shapes" title="Close shapes panel">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <button type="button" id="shapes-close" class="flex items-center justify-center w-11 h-11 -m-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Close Shapes" title="Close shapes panel">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
             </svg>
           </button>
         </div>
         <div class="shape-grid">
-          <button type="button" class="shape-btn" data-shape="rect" title="Rectangle">
-            <span class="shape-ico shape-ico-rect"></span><span>Rect</span>
+          <button type="button" class="btn-shape-item" data-shape="rect" title="Rectangle">
+            <span class="shape-label text-xl leading-none">▭</span>
+            <span class="shape-label">Rect</span>
           </button>
-          <button type="button" class="shape-btn" data-shape="circle" title="Circle">
-            <span class="shape-ico shape-ico-circle"></span><span>Circle</span>
+          <button type="button" class="btn-shape-item" data-shape="circle" title="Circle">
+            <span class="shape-label text-xl leading-none">●</span>
+            <span class="shape-label">Circle</span>
           </button>
-          <button type="button" class="shape-btn" data-shape="star" title="Star">
-            <span class="shape-ico shape-ico-star"></span><span>Star</span>
+          <button type="button" class="btn-shape-item" data-shape="star" title="Star">
+            <span class="shape-label text-xl leading-none">★</span>
+            <span class="shape-label">Star</span>
           </button>
-          <button type="button" class="shape-btn" data-shape="arrow" title="Arrow">
-            <span class="shape-ico shape-ico-arrow"></span><span>Arrow</span>
+          <button type="button" class="btn-shape-item" data-shape="line" title="Straight Line">
+            <span class="shape-label text-xl leading-none">╱</span>
+            <span class="shape-label">Line</span>
           </button>
-          <button type="button" class="shape-btn" data-shape="bubble" title="Speech bubble">
-            <span class="shape-ico shape-ico-bubble"></span><span>Bubble</span>
+          <button type="button" class="btn-shape-item" data-shape="arrow" title="Arrow">
+            <span class="shape-label text-xl leading-none">➔</span>
+            <span class="shape-label">Arrow</span>
+          </button>
+          <button type="button" class="btn-shape-item" data-shape="bubble" title="Speech bubble">
+            <span class="shape-label text-xl leading-none">💬</span>
+            <span class="shape-label">Bubble</span>
           </button>
         </div>
       </div>
@@ -429,6 +438,10 @@
       <button type="button" id="btn-dock-collapse" class="hidden story-only p-1 text-slate-400 hover:text-white transition" title="Minimize Toolbar">
         <span id="dock-collapse-icon">✕</span>
       </button>
+      <div class="color-pip-wrap flex-shrink-0" title="Active Color">
+        <button type="button" id="tool-color-pip" class="w-8 h-8 rounded-full border-2 border-white/80 shadow-md transition-transform active:scale-90" style="background-color: #d946ef;" title="Choose Active Color" aria-label="Choose Active Color"></button>
+        <input type="color" id="global-native-color-picker" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" value="#d946ef" title="Choose Active Color" aria-label="Choose Active Color">
+      </div>
       <button type="button" class="tool-btn active" data-tool="select" id="tool-select" title="Select (V)">
         <span class="icon">↖</span>
         <span class="label">Select</span>

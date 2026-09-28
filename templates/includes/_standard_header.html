@@ -87,9 +87,10 @@
       {% else %}
         <!-- Logged-Out Block: Live Poly Structure -->
         <div class="flex items-center gap-2 text-xs">
-          <div class="flex items-center gap-2 px-3 py-1.5 rounded-full border border-amber-500/20 bg-amber-50/50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300">
+          <div class="flex items-center gap-1.5 sm:gap-2 px-2 py-1 sm:px-3 sm:py-1.5 rounded-full border border-amber-500/20 bg-amber-50/50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 shrink-0" title="Sovereign Key Required">
             <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
-            <span class="italic text-xs text-slate-600 dark:text-slate-400">Sovereign Key Required</span>
+            <span class="hidden sm:inline">🔑</span>
+            <span class="italic text-xs text-slate-600 dark:text-slate-400 hidden sm:inline">Sovereign Key Required</span>
           </div>
           <a href="{% url 'oidc_authentication_init' %}" class="px-3 py-1.5 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-medium text-xs shadow-sm transition-all flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
