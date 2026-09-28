@@ -2274,3 +2274,32 @@ body.story-mode #btn-dock-bubble:hover {
   display: none !important;
 }
 
+/* ---------- Text Editor Floating [ ✓ Done ] Accessory ---------- */
+#btn-text-done {
+  position: fixed;
+  z-index: 70;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgba(217, 70, 239, 0.95); /* Fuchsia */
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  touch-action: manipulation;
+  cursor: pointer;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+
+#btn-text-done:hover {
+  background: rgba(217, 70, 239, 1);
+  transform: scale(1.04);
+}
+
+#btn-text-done:active {
+  transform: scale(0.95);
+}
+

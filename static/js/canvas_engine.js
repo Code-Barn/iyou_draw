@@ -778,8 +778,28 @@
     textarea.style.outline = "none";
     textarea.style.overflow = "hidden";
     textarea.style.resize = "none";
-    textarea.style.zIndex = "30";
+    textarea.style.zIndex = "60";
     document.body.appendChild(textarea);
+
+    var doneBtn = document.createElement("button");
+    doneBtn.id = "btn-text-done";
+    doneBtn.type = "button";
+    doneBtn.textContent = "✓ Done";
+    document.body.appendChild(doneBtn);
+
+    function positionDoneBtn() {
+      var rect = textarea.getBoundingClientRect();
+      var btnW = doneBtn.offsetWidth || 70;
+      var btnH = doneBtn.offsetHeight || 26;
+      var left = rect.right - btnW;
+      var top = rect.top - btnH - 8;
+      if (top < 10) {
+        top = rect.bottom + 8;
+      }
+      doneBtn.style.left = Math.max(10, Math.min(window.innerWidth - btnW - 10, left)) + "px";
+      doneBtn.style.top = Math.max(10, top) + "px";
+    }
+    positionDoneBtn();
 
     textarea.focus();
     textarea.select();
@@ -788,14 +808,20 @@
       node.text(textarea.value);
       layoutPill(entry.node);
       layer.batchDraw();
+      positionDoneBtn();
     }
 
+    var finished = false;
     function finish() {
+      if (finished) return;
+      finished = true;
       node.text(textarea.value.replace(/\n$/, ""));
       layoutPill(entry.node);
-      textarea.remove();
-      layer.batchDraw();
+      if (textarea.parentNode) textarea.remove();
+      if (doneBtn.parentNode) doneBtn.remove();
       window.removeEventListener("keydown", onKey);
+      selectNode(entry.id);
+      layer.batchDraw();
       pushHistory();
     }
 
@@ -808,8 +834,21 @@
       }
     }
 
+    doneBtn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    doneBtn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      textarea.blur();
+      finish();
+    });
+
     textarea.addEventListener("input", updateText);
-    textarea.addEventListener("blur", finish);
+    textarea.addEventListener("blur", function () {
+      setTimeout(finish, 100);
+    });
     window.addEventListener("keydown", onKey);
   }
 
@@ -955,7 +994,11 @@
     if (!s) return null;
     var src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(s.svg);
     loadImage(src).then(function (img) {
-      addImageNode(img, src, null, s.name);
+      var newEntry = addImageNode(img, src, null, s.name);
+      if (newEntry) {
+        selectNode(newEntry.id);
+        setTool("select");
+      }
     });
     return s;
   }
@@ -1178,6 +1221,7 @@
       }
     ));
     selectNode(entry.id);
+    setTool("select");
     layer.batchDraw();
   }
 
@@ -1235,6 +1279,7 @@
     gifs.set(entry.id, runtime);
     if (rafId === null) rafId = requestAnimationFrame(tick);
     selectNode(entry.id);
+    setTool("select");
     layer.batchDraw();
   }
 
@@ -1321,8 +1366,10 @@
     entry.naturalH = img.naturalHeight || img.height;
     if (file && buffer) attachBlossom(entry, file, buffer);
     selectNode(imageNode.id());
+    setTool("select");
     URL.revokeObjectURL(src);
     layer.batchDraw();
+    return entry;
   }
 
   // Sizes a floating (picture-in-picture) video so it keeps its native aspect
@@ -1517,6 +1564,7 @@
       gifs.set(entry.id, runtime);
       if (rafId === null) rafId = requestAnimationFrame(tick);
       selectNode(entry.id);
+      setTool("select");
       layer.batchDraw();
     };
 
@@ -1553,6 +1601,7 @@
         gifs.set(entry.id, runtime);
         if (rafId === null) rafId = requestAnimationFrame(tick);
         selectNode(entry.id);
+        setTool("select");
         layer.batchDraw();
       }
     };
@@ -2606,20 +2655,26 @@
   }
 
   function onStageDblClick() {
-    if (tool !== "select") return;
     var rawPos = stage.getPointerPosition();
     var shape = rawPos ? stage.getIntersection(rawPos) : null;
-    if (shape && shape.getType && shape.className === "Text") {
+    if (shape) {
       var id = nodeIdFor(shape);
       var entry = id && layerMap.get(id);
-      if (entry && !entry.locked) {
+      if (entry && !entry.locked && entry.type === "text") {
         selectNode(id);
         startTextEdit(entry);
         return;
       }
     }
-    var pos = stagePointer();
-    makeEditableText("New text", pos.x, pos.y);
+    if (!shape || shape === backgroundNode) {
+      fitStage();
+      centerStage();
+      return;
+    }
+    if (tool === "select") {
+      var pos = stagePointer();
+      makeEditableText("New text", pos.x, pos.y);
+    }
   }
 
   function clearCanvas() {
@@ -4258,6 +4313,30 @@
       return;
     }
     if (tool === "brush" || tool === "eraser") {
+      if (tool === "brush" && selectedId) {
+        var rawPos = stage.getPointerPosition();
+        var shape = rawPos ? stage.getIntersection(rawPos) : null;
+        if (shape) {
+          var selEntry = layerMap.get(selectedId);
+          var selNode = selEntry ? selEntry.node : null;
+          var isHitOnSelection = false;
+          if (shape === transformer || (shape.getParent && shape.getParent() === transformer)) {
+            isHitOnSelection = true;
+          } else if (selNode) {
+            var curr = shape;
+            while (curr && curr !== layer) {
+              if (curr === selNode || (curr.id && curr.id() === selectedId)) {
+                isHitOnSelection = true;
+                break;
+              }
+              curr = curr.getParent ? curr.getParent() : null;
+            }
+          }
+          if (isHitOnSelection) {
+            return;
+          }
+        }
+      }
       if (e.evt && e.evt.preventDefault) e.evt.preventDefault();
       startDraw();
     }
@@ -4394,12 +4473,33 @@
     }
   }, { passive: false });
 
+  var lastWorkspaceTapTime = 0;
   workspace.addEventListener("touchend", function (e) {
+    if (e.touches && e.touches.length === 0) {
+      var now = Date.now();
+      if (now - lastWorkspaceTapTime < 300) {
+        var rawPos = stage ? stage.getPointerPosition() : null;
+        var shape = rawPos ? stage.getIntersection(rawPos) : null;
+        var isTargetEmpty = !shape || shape === backgroundNode || e.target === workspace || e.target === stageWrap || e.target === canvasHost;
+        if (isTargetEmpty) {
+          fitStage();
+          centerStage();
+        }
+      }
+      lastWorkspaceTapTime = now;
+    }
     if (e.touches.length < 2) {
       touchState.active = false;
       if (didPan) {
         setTimeout(function () { didPan = false; }, 60);
       }
+    }
+  });
+
+  workspace.addEventListener("dblclick", function (e) {
+    if (e.target === workspace || e.target === stageWrap || e.target === canvasHost) {
+      fitStage();
+      centerStage();
     }
   });
 
