@@ -274,7 +274,13 @@
   // Single source of truth for the active color: the global color pip drives
   // brush strokes, bucket fills, shapes, and text together.
   var activeColor = "#d946ef";
-  var appState = { activeColor: activeColor, brushSize: 5, activeFontFamily: "Inter, sans-serif" };
+  var appState = {
+    activeColor: activeColor,
+    brushSize: 5,
+    brushStyle: "standard",
+    lastHue: 0,
+    activeFontFamily: "Inter, sans-serif"
+  };
   var activeBrushSize = 5;
   var activeOpacity = 1;
   var recentColors = [];
@@ -282,6 +288,7 @@
   var backgroundNode = null;
   var drawing = false;
   var drawingLine = null;
+  var drawingRainbow = null;
   var gifs = new Map();
   var videos = new Map();
   var blossomPending = [];
@@ -657,7 +664,7 @@
     });
     layersEmpty.style.display = layers.length ? "none" : "block";
 
-    var icons = { text: "T", shape: "▭", image: "🖼", gif: "🎞", line: "✏️", video: "🎬", sticker: "🌟" };
+    var icons = { text: "T", shape: "▭", image: "🖼", gif: "🎞", line: "✏️", video: "🎬", sticker: "🌟", rainbow: "🌈" };
 
     layers.forEach(function (entry) {
       var li = document.createElement("li");
@@ -671,7 +678,7 @@
       icon.className = "layer-type";
       icon.textContent = entry.type === "shape"
         ? (shapeIcons[entry.shapeType] || icons.shape)
-        : (icons[entry.type] || "•");
+        : (entry.brushStyle === "glow" ? "✨" : (entry.brushStyle === "rainbow" ? "🌈" : (icons[entry.type] || "•")));
 
       var name = document.createElement("span");
       name.className = "layer-name";
@@ -1942,21 +1949,76 @@
   function startDraw() {
     var pos = stagePointer();
     var isEraser = tool === "eraser";
-    drawingLine = new Konva.Line({
+
+    if (!isEraser && appState.brushStyle === "rainbow") {
+      var currentHue = (appState.lastHue || 0);
+      var rainbowGroup = new Konva.Group({
+        name: "rainbow-stroke",
+        draggable: true,
+        opacity: activeOpacity
+      });
+      layer.add(rainbowGroup);
+      drawingRainbow = {
+        group: rainbowGroup,
+        lastPt: { x: pos.x, y: pos.y },
+        currentHue: currentHue,
+        count: 0
+      };
+      drawing = true;
+      return;
+    }
+
+    var isGlow = !isEraser && appState.brushStyle === "glow";
+    var bSize = isEraser ? activeBrushSize * 3 : (appState.brushSize || activeBrushSize);
+    var lineOpts = {
       points: [pos.x, pos.y],
-      stroke: isEraser ? "#000000" : activeColor,
-      strokeWidth: isEraser ? activeBrushSize * 3 : activeBrushSize,
+      stroke: isEraser ? "#000000" : (appState.activeColor || activeColor),
+      strokeWidth: bSize,
       lineCap: "round",
       lineJoin: "round",
       opacity: activeOpacity,
       globalCompositeOperation: isEraser ? "destination-out" : "source-over",
-    });
+      draggable: true
+    };
+
+    if (isGlow) {
+      lineOpts.shadowColor = appState.activeColor || activeColor;
+      lineOpts.shadowBlur = Math.max(12, bSize * 2.2);
+      lineOpts.shadowOpacity = 0.95;
+      lineOpts.shadowOffset = { x: 0, y: 0 };
+    }
+
+    drawingLine = new Konva.Line(lineOpts);
+    if (isGlow) drawingLine.brushStyle = "glow";
     layer.add(drawingLine);
     drawing = true;
   }
 
   function moveDraw() {
     if (!drawing) return;
+    if (drawingRainbow) {
+      var pos = stagePointer();
+      var dx = pos.x - drawingRainbow.lastPt.x;
+      var dy = pos.y - drawingRainbow.lastPt.y;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 4) {
+        drawingRainbow.currentHue = (drawingRainbow.currentHue + 6) % 360;
+        var seg = new Konva.Line({
+          points: [drawingRainbow.lastPt.x, drawingRainbow.lastPt.y, pos.x, pos.y],
+          stroke: 'hsl(' + drawingRainbow.currentHue + ', 100%, 50%)',
+          strokeWidth: appState.brushSize || activeBrushSize,
+          lineCap: 'round',
+          lineJoin: 'round',
+          listening: false
+        });
+        drawingRainbow.group.add(seg);
+        drawingRainbow.lastPt = { x: pos.x, y: pos.y };
+        drawingRainbow.count++;
+        layer.batchDraw();
+      }
+      return;
+    }
+    if (!drawingLine) return;
     var pos = stagePointer();
     var pts = drawingLine.points();
     pts.push(pos.x, pos.y);
@@ -1965,25 +2027,67 @@
   }
 
   function endDraw() {
-    if (!drawing || !drawingLine) return;
+    if (!drawing) return;
     drawing = false;
+    if (drawingRainbow) {
+      var group = drawingRainbow.group;
+      appState.lastHue = drawingRainbow.currentHue;
+      if (drawingRainbow.count === 0) {
+        var p = stagePointer();
+        var seg = new Konva.Line({
+          points: [drawingRainbow.lastPt.x, drawingRainbow.lastPt.y, p.x, p.y],
+          stroke: 'hsl(' + drawingRainbow.currentHue + ', 100%, 50%)',
+          strokeWidth: appState.brushSize || activeBrushSize,
+          lineCap: 'round',
+          lineJoin: 'round',
+          listening: true
+        });
+        group.add(seg);
+      } else {
+        group.getChildren().forEach(function (c) {
+          c.listening(true);
+        });
+      }
+      group.draggable(true);
+      addEntry("rainbow", "Rainbow Stroke", group, {
+        brushStyle: "rainbow",
+        brushSize: appState.brushSize || activeBrushSize
+      });
+      drawingRainbow = null;
+      layer.batchDraw();
+      scheduleAutosave();
+      return;
+    }
+    if (!drawingLine) return;
     var pts = drawingLine.points();
     if (pts.length < 4) {
       var p = stagePointer();
       pts.push(p.x, p.y);
       drawingLine.points(pts);
     }
-    addEntry("line", tool === "eraser" ? "Eraser" : "Brush", drawingLine);
+    drawingLine.draggable(true);
+    var isEraser = tool === "eraser";
+    var isGlow = !isEraser && (appState.brushStyle === "glow" || drawingLine.brushStyle === "glow");
+    var extra = {};
+    if (isGlow) extra.brushStyle = "glow";
+    var entryName = isEraser ? "Eraser" : (isGlow ? "Neon Glow" : "Brush");
+    addEntry("line", entryName, drawingLine, extra);
     drawingLine = null;
     layer.batchDraw();
     scheduleAutosave();
   }
 
   function cancelDraw() {
-    if (!drawing || !drawingLine) return;
+    if (!drawing) return;
     drawing = false;
-    drawingLine.destroy();
-    drawingLine = null;
+    if (drawingLine) {
+      drawingLine.destroy();
+      drawingLine = null;
+    }
+    if (drawingRainbow) {
+      drawingRainbow.group.destroy();
+      drawingRainbow = null;
+    }
     layer.batchDraw();
   }
 
@@ -2046,7 +2150,7 @@
     if (opacityInput) opacityInput.value = String(Math.round(activeOpacity * 100));
     if (opacityLabel) opacityLabel.textContent = Math.round(activeOpacity * 100) + "%";
     var sel = selectedId && layerMap.get(selectedId);
-    if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line" || sel.type === "sticker" || sel.type === "image")) {
+    if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line" || sel.type === "sticker" || sel.type === "image" || sel.type === "rainbow")) {
       sel.node.opacity(activeOpacity);
       layer.batchDraw();
     }
@@ -2421,7 +2525,7 @@
 
     // Place fill layer beneath active stroke lines so line art remains crisp and unclipped
     var insertIdx = 0;
-    while (insertIdx < layers.length && layers[insertIdx].type === "line") {
+    while (insertIdx < layers.length && (layers[insertIdx].type === "line" || layers[insertIdx].type === "rainbow")) {
       insertIdx++;
     }
     layers.splice(insertIdx, 0, entry);
@@ -2460,6 +2564,9 @@
     if (entry && !entry.locked && (entry.type === "shape" || entry.type === "text" || entry.type === "line")) {
       if (entry.type === "line") {
         entry.node.stroke(activeColor);
+        if (entry.brushStyle === "glow") {
+          entry.node.shadowColor(activeColor);
+        }
       } else if (entry.type === "text") {
         entryText(entry).fill(activeColor);
       } else {
@@ -3052,9 +3159,31 @@
     } else if (entry.type === "line") {
       Object.assign(a, baseAttrs(node, base.concat([
         "stroke", "strokeWidth", "lineCap", "lineJoin",
-        "globalCompositeOperation", "shadowColor", "shadowBlur",
+        "globalCompositeOperation", "shadowColor", "shadowBlur", "shadowOpacity", "shadowOffsetX", "shadowOffsetY"
       ])));
       a.points = node.points();
+      if (entry.brushStyle) a.brushStyle = entry.brushStyle;
+      else if (node.brushStyle) a.brushStyle = node.brushStyle;
+    } else if (entry.type === "rainbow" || entry.brushStyle === "rainbow") {
+      Object.assign(a, baseAttrs(node, base));
+      a.type = "rainbow";
+      a.brushStyle = "rainbow";
+      a.brushSize = entry.brushSize || (node.getChildren && node.getChildren()[0] ? node.getChildren()[0].strokeWidth() : 5);
+      var segments = [];
+      if (node && node.getChildren) {
+        node.getChildren().forEach(function (child) {
+          if (typeof child.points === "function") {
+            segments.push({
+              points: child.points(),
+              stroke: child.stroke(),
+              strokeWidth: child.strokeWidth(),
+              lineCap: child.lineCap ? child.lineCap() : "round",
+              lineJoin: child.lineJoin ? child.lineJoin() : "round"
+            });
+          }
+        });
+      }
+      a.segments = segments;
     } else if (entry.type === "image") {
       Object.assign(a, baseAttrs(node, base));
       var img = node.image();
@@ -3650,14 +3779,48 @@
           break;
       }
     } else if (a.type === "line") {
-      node = new Konva.Line({
+      var lineOpts = {
         x: a.x || 0,
         y: a.y || 0,
-        points: a.points || [], stroke: a.stroke, strokeWidth: a.strokeWidth,
-        lineCap: a.lineCap, lineJoin: a.lineJoin,
-        globalCompositeOperation: a.globalCompositeOperation,
+        points: a.points || [],
+        stroke: a.stroke,
+        strokeWidth: a.strokeWidth,
+        lineCap: a.lineCap || "round",
+        lineJoin: a.lineJoin || "round",
+        globalCompositeOperation: a.globalCompositeOperation || "source-over",
         draggable: !a.locked,
+      };
+      if (a.brushStyle === "glow" || a.shadowBlur) {
+        lineOpts.shadowColor = a.shadowColor || a.stroke;
+        lineOpts.shadowBlur = a.shadowBlur || Math.max(12, (a.strokeWidth || 5) * 2.2);
+        lineOpts.shadowOpacity = a.shadowOpacity !== undefined ? a.shadowOpacity : 0.95;
+        lineOpts.shadowOffset = { x: a.shadowOffsetX || 0, y: a.shadowOffsetY || 0 };
+      }
+      node = new Konva.Line(lineOpts);
+      if (a.brushStyle === "glow") {
+        node.brushStyle = "glow";
+      }
+    } else if (a.type === "rainbow" || a.brushStyle === "rainbow") {
+      node = new Konva.Group({
+        x: a.x || 0,
+        y: a.y || 0,
+        name: "rainbow-stroke",
+        draggable: !a.locked,
+        opacity: a.opacity === undefined ? 1 : a.opacity
       });
+      if (Array.isArray(a.segments)) {
+        a.segments.forEach(function (seg) {
+          var sLine = new Konva.Line({
+            points: seg.points || [],
+            stroke: seg.stroke,
+            strokeWidth: seg.strokeWidth || 5,
+            lineCap: seg.lineCap || "round",
+            lineJoin: seg.lineJoin || "round",
+            listening: true
+          });
+          node.add(sLine);
+        });
+      }
     } else if (a.type === "image") {
       if (!a.src && !a._sourceImage) return;
       node = new Konva.Image({
@@ -3872,6 +4035,11 @@
       extra.background = a.background || null;
     } else if (a.type === "shape") {
       extra.shapeType = a.shapeType || "rect";
+    } else if (a.type === "line") {
+      if (a.brushStyle) extra.brushStyle = a.brushStyle;
+    } else if (a.type === "rainbow" || a.brushStyle === "rainbow") {
+      extra.brushStyle = "rainbow";
+      if (a.brushSize) extra.brushSize = a.brushSize;
     } else if (a.type === "video") {
       extra.video = node.image();
       extra.src = a.src;
@@ -3911,8 +4079,8 @@
     }
     var entry = Object.assign({
       id: id,
-      type: a.type,
-      name: a.name,
+      type: (a.type === "rainbow" || a.brushStyle === "rainbow") ? "rainbow" : a.type,
+      name: a.name || ((a.type === "rainbow" || a.brushStyle === "rainbow") ? "Rainbow Stroke" : (a.brushStyle === "glow" ? "Neon Glow" : "Brush")),
       visible: a.visible !== false,
       locked: !!a.locked,
       node: node
@@ -3950,6 +4118,11 @@
     if (!canvasClipboard) return null;
     var desc = Object.assign({}, canvasClipboard);
     if (canvasClipboard.points) desc.points = canvasClipboard.points.slice();
+    if (canvasClipboard.segments) {
+      desc.segments = canvasClipboard.segments.map(function (s) {
+        return Object.assign({}, s, { points: (s.points || []).slice() });
+      });
+    }
     if (canvasClipboard.frames) desc.frames = canvasClipboard.frames.slice();
     if (canvasClipboard.delays) desc.delays = canvasClipboard.delays.slice();
     if (canvasClipboard.background) desc.background = Object.assign({}, canvasClipboard.background);
@@ -4836,9 +5009,37 @@
     brushSizeInput.addEventListener("input", function () {
       activeBrushSize = parseInt(brushSizeInput.value, 10) || 5;
       appState.brushSize = activeBrushSize;
+      appState.activeBrushSize = activeBrushSize;
       if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
     });
   }
+
+  function setBrushStyle(mode) {
+    appState.brushStyle = mode || "standard";
+    var buttons = document.querySelectorAll(".btn-brush-style");
+    buttons.forEach(function (btn) {
+      var isCurrent = btn.dataset.mode === appState.brushStyle;
+      if (isCurrent) {
+        btn.classList.add("active-style");
+        btn.classList.remove("text-slate-500", "dark:text-slate-400");
+        btn.classList.add("text-slate-700", "dark:text-slate-200");
+      } else {
+        btn.classList.remove("active-style");
+        btn.classList.remove("text-slate-700", "dark:text-slate-200");
+        btn.classList.add("text-slate-500", "dark:text-slate-400");
+      }
+    });
+  }
+
+  var brushStyleButtons = document.querySelectorAll(".btn-brush-style");
+  brushStyleButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setBrushStyle(btn.dataset.mode);
+      if (tool !== "brush") {
+        setTool("brush");
+      }
+    });
+  });
 
   if (opacityInput) {
     opacityInput.addEventListener("input", function () {
@@ -4846,7 +5047,7 @@
     });
     opacityInput.addEventListener("change", function () {
       var sel = selectedId && layerMap.get(selectedId);
-      if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line" || sel.type === "sticker" || sel.type === "image")) pushHistory();
+      if (sel && (sel.type === "text" || sel.type === "shape" || sel.type === "line" || sel.type === "sticker" || sel.type === "image" || sel.type === "rainbow")) pushHistory();
     });
   }
 
@@ -5387,6 +5588,7 @@
   if (brushSizeLabel) brushSizeLabel.textContent = String(activeBrushSize);
   setActiveColor(activeColor);
   setActiveOpacity(activeOpacity);
+  setBrushStyle("standard");
   renderRecentColors();
   initBabaDrawerTab();
   if (projectId) loadProject();

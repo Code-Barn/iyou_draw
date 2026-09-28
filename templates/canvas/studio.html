@@ -312,6 +312,17 @@
             <span class="qp-recent-label">Recent</span>
             <div class="qp-recent-swatches" id="qp-recent-swatches"></div>
           </div>
+          <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700" id="brush-style-group">
+            <button type="button" class="btn-brush-style px-2 py-0.5 text-xs rounded-md font-medium text-slate-700 dark:text-slate-200 active-style bg-white dark:bg-slate-700 shadow-sm transition" data-mode="standard" title="Solid Line">
+              Normal
+            </button>
+            <button type="button" class="btn-brush-style px-2 py-0.5 text-xs rounded-md font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition" data-mode="glow" title="Neon Glow Tube">
+              ✨ Glow
+            </button>
+            <button type="button" class="btn-brush-style px-2 py-0.5 text-xs rounded-md font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition" data-mode="rainbow" title="Rainbow Ink">
+              🌈 Rainbow
+            </button>
+          </div>
           <label class="qp-brush" title="Brush size">
             Brush
             <input type="range" id="brush-size" min="1" max="50" value="5">

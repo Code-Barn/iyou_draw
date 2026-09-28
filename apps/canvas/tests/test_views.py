@@ -23,6 +23,9 @@ class StudioViewTests(TestCase):
         self.assertIsNone(response.context["project"])
         self.assertContains(response, 'id="text-font-family"')
         self.assertContains(response, "fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@600&family=Comic+Neue:wght@700&family=Inter:wght@600&family=Playfair+Display:wght@700&family=Press+Start+2P&display=swap")
+        self.assertContains(response, 'id="brush-style-group"')
+        self.assertContains(response, 'data-mode="glow"')
+        self.assertContains(response, 'data-mode="rainbow"')
 
     def test_studio_passes_manifest_to_context(self):
         project = CanvasProject.objects.create(
@@ -81,6 +84,44 @@ class ProjectSaveTests(TestCase):
         project.refresh_from_db()
         self.assertEqual(project.title, "New")
         self.assertEqual(project.manifest_data, VALID_MANIFEST)
+
+    def test_save_project_with_glow_and_rainbow_layers(self):
+        manifest = {
+            "version": 1,
+            "canvas": {"width": 1080, "height": 1920, "aspectRatio": "9:16"},
+            "layers": [
+                {
+                    "id": "line-glow-1",
+                    "type": "line",
+                    "name": "Neon Glow",
+                    "brushStyle": "glow",
+                    "stroke": "#d946ef",
+                    "strokeWidth": 12,
+                    "shadowColor": "#d946ef",
+                    "shadowBlur": 26,
+                    "shadowOpacity": 0.95,
+                    "points": [10, 10, 50, 50],
+                },
+                {
+                    "id": "rainbow-1",
+                    "type": "rainbow",
+                    "name": "Rainbow Stroke",
+                    "brushStyle": "rainbow",
+                    "brushSize": 8,
+                    "segments": [
+                        {"points": [10, 10, 20, 20], "stroke": "hsl(0, 100%, 50%)", "strokeWidth": 8},
+                        {"points": [20, 20, 30, 30], "stroke": "hsl(6, 100%, 50%)", "strokeWidth": 8},
+                    ],
+                },
+            ],
+        }
+        response = self._post_json(self._payload(title="Neon Rainbow", manifest_data=manifest))
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        project = CanvasProject.objects.get(pk=body["project_id"])
+        self.assertEqual(project.manifest_data["layers"][0]["brushStyle"], "glow")
+        self.assertEqual(project.manifest_data["layers"][1]["type"], "rainbow")
+        self.assertEqual(len(project.manifest_data["layers"][1]["segments"]), 2)
 
     def test_save_defaults_title_and_manifest(self):
         response = self._post_json(
