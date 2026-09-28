@@ -244,6 +244,7 @@
   var pendingVideoFile = null;
 
   var projectId = body.dataset.projectId || null;
+  window.PROJECT_ID = projectId;
   var projectTitle = body.dataset.projectTitle || "Untitled Collage";
   var canvasW = parseInt(body.dataset.projectWidth, 10) || 1080;
   var canvasH = parseInt(body.dataset.projectHeight, 10) || 1920;
@@ -5399,6 +5400,9 @@
   window.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       if (document.body.classList.contains("story-mode")) {
+        try {
+          sessionStorage.setItem("draw_story_mode_dismissed", "true");
+        } catch (err) {}
         toggleStoryMode(false);
         return;
       }
@@ -5752,13 +5756,38 @@
   window.addEventListener("resize", scheduleZOrderChips);
 
   // Re-fit and re-center the artboard on window resize / orientation changes.
+  var lastWasLandscape = window.innerWidth > window.innerHeight;
+
+  function handleResizeAndOrientation() {
+    var isMobile = window.innerWidth <= 768;
+    var isPortrait = window.innerHeight > window.innerWidth;
+    var flippedToPortrait = lastWasLandscape && isPortrait;
+    lastWasLandscape = !isPortrait;
+
+    if (isMobile && (isPortrait || flippedToPortrait)) {
+      var isDismissed = false;
+      try {
+        isDismissed = sessionStorage.getItem("draw_story_mode_dismissed") === "true";
+      } catch (err) {}
+      if (!isDismissed) {
+        var isActivelyDrawing = drawing || (typeof isDrawing !== "undefined" && isDrawing);
+        var isActivelyEditingText = !!document.getElementById("canvas-text-editor");
+        if (!isActivelyDrawing && !isActivelyEditingText) {
+          evaluateMobileStoryPosture();
+        }
+      }
+    }
+  }
+
   window.addEventListener("resize", function () {
     if (resizeRaf) cancelAnimationFrame(resizeRaf);
     resizeRaf = requestAnimationFrame(function () {
+      handleResizeAndOrientation();
       fitStage();
     });
   });
   window.addEventListener("orientationchange", function () {
+    handleResizeAndOrientation();
     fitStage();
   });
 
@@ -5819,6 +5848,27 @@
     collapseDock();
   });
 
+  function evaluateMobileStoryPosture() {
+    // Check if viewport is mobile portrait
+    var isMobilePortrait = window.innerWidth <= 768 && window.innerHeight > window.innerWidth;
+    if (!isMobilePortrait) {
+      document.documentElement.classList.remove("preload-story-mode");
+      return;
+    }
+
+    // Check if project is fresh or user hasn't explicitly dismissed story mode in this session
+    var isDismissed = false;
+    try {
+      isDismissed = sessionStorage.getItem("draw_story_mode_dismissed") === "true";
+    } catch (e) {}
+    var isNewProject = !window.PROJECT_ID || window.location.pathname.endsWith("/studio/") || !window.location.pathname.match(/\/studio\/\d+/);
+
+    if (isNewProject && !isDismissed && !document.body.classList.contains("story-mode")) {
+      toggleStoryMode(true);
+    }
+    document.documentElement.classList.remove("preload-story-mode");
+  }
+
   function toggleStoryMode(enable) {
     var isStory = (typeof enable === "boolean") ? enable : !document.body.classList.contains("story-mode");
     if (isStory) {
@@ -5847,11 +5897,21 @@
 
   var btnStoryMode = document.getElementById("btn-story-mode");
   if (btnStoryMode) {
-    btnStoryMode.addEventListener("click", function () { toggleStoryMode(true); });
+    btnStoryMode.addEventListener("click", function () {
+      try {
+        sessionStorage.removeItem("draw_story_mode_dismissed");
+      } catch (e) {}
+      toggleStoryMode(true);
+    });
   }
   var btnExitStoryMode = document.getElementById("btn-exit-story-mode");
   if (btnExitStoryMode) {
-    btnExitStoryMode.addEventListener("click", function () { toggleStoryMode(false); });
+    btnExitStoryMode.addEventListener("click", function () {
+      try {
+        sessionStorage.setItem("draw_story_mode_dismissed", "true");
+      } catch (e) {}
+      toggleStoryMode(false);
+    });
   }
   var btnStoryUndo = document.getElementById("btn-story-undo");
   if (btnStoryUndo) {
@@ -5910,6 +5970,7 @@
 
   applyCanvasSize(canvasW, canvasH);
   setRatioButtons();
+  evaluateMobileStoryPosture();
   fitStage();
   updateContextualShelf();
   setDockSide(readStoredDockSide(), false);

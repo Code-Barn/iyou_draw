@@ -2103,21 +2103,27 @@ body.studio-page {
 
 /* ---------- Immersive Story Mode ---------- */
 
+html.preload-story-mode body header.topbar,
+html.preload-story-mode body header,
+html.preload-story-mode body #sovereign-ecosystem-topbar,
 body.story-mode header.topbar,
 body.story-mode header,
 body.story-mode #sovereign-ecosystem-topbar {
   display: none !important;
 }
 
+html.preload-story-mode body #story-mode-hud,
 body.story-mode #story-mode-hud {
   display: flex !important;
 }
 
+html.preload-story-mode body .studio-body,
 body.story-mode .studio-body {
   height: 100vh !important;
   width: 100vw !important;
 }
 
+html.preload-story-mode body .canvas-stage-wrap,
 body.story-mode .canvas-stage-wrap {
   padding: 0 !important;
   width: 100vw !important;
@@ -2129,12 +2135,15 @@ body.story-mode .canvas-stage-wrap {
   justify-content: center;
 }
 
+html.preload-story-mode body #workspace,
 body.story-mode #workspace {
   overflow: hidden !important;
   touch-action: none;
 }
 
 /* Snap Bottom Dock to Vertical Right Tool Rail */
+html.preload-story-mode body .bottom-tool-dock,
+html.preload-story-mode body #toolbar,
 body.story-mode .bottom-tool-dock,
 body.story-mode #toolbar {
   top: 50% !important;
@@ -2164,21 +2173,25 @@ body.story-mode #toolbar {
     visibility 0s linear 0s;
 }
 
+html.preload-story-mode body #toolbar::-webkit-scrollbar,
 body.story-mode #toolbar::-webkit-scrollbar {
   display: none;
 }
 
+html.preload-story-mode body .tool-btn,
 body.story-mode .tool-btn {
   width: 40px !important;
   height: 40px !important;
   border-radius: 9999px !important;
 }
 
+html.preload-story-mode body .tool-btn .label,
 body.story-mode .tool-btn .label {
   display: none !important;
 }
 
 /* ---------- Story Mode Tool Rail Collapse & Edge Docking ---------- */
+html.preload-story-mode body .story-only,
 body.story-mode .story-only {
   display: flex !important;
 }

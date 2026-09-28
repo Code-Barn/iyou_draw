@@ -399,6 +399,8 @@ class StickersCatalogTests(TestCase):
         self.assertContains(response, 'id="btn-exit-story-mode"')
         self.assertContains(response, 'id="btn-story-undo"')
         self.assertContains(response, 'id="btn-story-redo"')
+        self.assertContains(response, "preload-story-mode")
+        self.assertContains(response, "draw_story_mode_dismissed")
 
 
 DRAWER_PACK = {

@@ -16,6 +16,18 @@
       } catch (e) {}
     })();
   </script>
+  <script>
+    (function() {
+      try {
+        var isMobile = window.innerWidth <= 768 && window.innerHeight > window.innerWidth;
+        var isDismissed = sessionStorage.getItem('draw_story_mode_dismissed') === 'true';
+        var isNew = !window.location.pathname.match(/\/studio\/\d+/);
+        if (isMobile && isNew && !isDismissed) {
+          document.documentElement.classList.add('preload-story-mode');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@600&family=Comic+Neue:wght@700&family=Inter:wght@600&family=Playfair+Display:wght@700&family=Press+Start+2P&display=swap" rel="stylesheet">
