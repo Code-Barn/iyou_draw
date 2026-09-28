@@ -382,6 +382,10 @@ class StickersCatalogTests(TestCase):
         self.assertContains(response, 'id="baba-vault-grid"')
         self.assertContains(response, 'id="baba-drawer-grid"')
         self.assertContains(response, 'id="baba-tab-drawer"')
+        self.assertContains(response, 'id="baba-tab-essentials"')
+        self.assertContains(response, 'id="baba-drawer-container"')
+        self.assertContains(response, 'id="baba-drawer-loading"')
+        self.assertContains(response, 'id="baba-drawer-packs"')
         self.assertContains(
             response,
             'content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"',
@@ -440,8 +444,8 @@ class StickersDrawerTests(TestCase):
 
     def test_drawer_requires_authentication(self):
         response = self.client.get(reverse("canvas:api_stickers_drawer"))
-        self.assertEqual(response.status_code, 401)
-        self.assertIn("error", response.json())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"authenticated": False, "packs": []})
 
     def test_drawer_returns_user_stickers(self):
         self.client.force_login(self.user)
@@ -456,10 +460,15 @@ class StickersDrawerTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Cache-Control"], "private, max-age=60")
         data = response.json()
-        self.assertEqual(data["did"], self.did)
-        self.assertEqual(data["source"], "baba")
-        self.assertEqual(len(data["stickers"]), 1)
-        sticker = data["stickers"][0]
+        self.assertTrue(data["authenticated"])
+        self.assertEqual(data["user_did"], self.did)
+        self.assertEqual(data["total_packs"], 1)
+        self.assertEqual(len(data["packs"]), 1)
+        pack = data["packs"][0]
+        self.assertEqual(pack["id"], "pack-1")
+        self.assertEqual(pack["title"], "Jolly Baba Essentials")
+        self.assertEqual(pack["sticker_count"], 1)
+        sticker = pack["stickers"][0]
         self.assertEqual(sticker["name"], "Jolly Sparkle Radar")
         self.assertTrue(sticker["isAnimated"])
         self.assertEqual(sticker["frameCount"], 4)
@@ -479,7 +488,7 @@ class StickersDrawerTests(TestCase):
                 {"did": "did:key:z6MkSomebodyElse"},
             )
 
-        self.assertEqual(response.json()["did"], self.did)
+        self.assertEqual(response.json()["user_did"], self.did)
         requested_url = get.call_args[0][0]
         self.assertIn("z6MkTestUser0001", requested_url)
         self.assertNotIn("SomebodyElse", requested_url)
@@ -498,7 +507,7 @@ class StickersDrawerTests(TestCase):
         self.assertIn("did%3Akey%3Az6MkTestUser0001", requested_url)
 
     def test_drawer_reports_unavailable_rather_than_empty_when_satellite_down(self):
-        """Down satellite must not be indistinguishable from "you own nothing"."""
+        """Down satellite gracefully returns empty packs with authenticated=True."""
         self.client.force_login(self.user)
         with override_settings(
             BABA_BASE_URL="http://127.0.0.1:9", BABA_TIMEOUT_SECONDS=0.25
@@ -506,8 +515,9 @@ class StickersDrawerTests(TestCase):
             response = self.client.get(reverse("canvas:api_stickers_drawer"))
         data = response.json()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(data["source"], "unavailable")
-        self.assertEqual(data["stickers"], [])
+        self.assertTrue(data["authenticated"])
+        self.assertEqual(data["user_did"], self.did)
+        self.assertEqual(data["packs"], [])
 
     def test_drawer_caches_per_did(self):
         self.client.force_login(self.user)

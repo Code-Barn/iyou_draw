@@ -26,3 +26,7 @@ build-backend = "uv_build"
 
 [tool.uv]
 package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["apps", "."]
+DJANGO_SETTINGS_MODULE = "config.settings"

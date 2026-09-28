@@ -91,23 +91,29 @@ def stickers_catalog(request):
     return response
 
 
-def stickers_drawer(request):
-    """Per-DID sticker drawer.
-
-    The DID is resolved strictly from the authenticated session, never from a
-    client-supplied parameter, so one visitor can never request another's
-    drawer.
+def api_stickers_drawer(request):
     """
-    from .baba import get_user_drawer
+    Proxy endpoint returning the authenticated user's subscribed sticker packs.
+    If anonymous, returns an empty pack list with authenticated=False.
+    """
+    from .baba import fetch_user_drawer_packs
 
     if not request.user.is_authenticated:
-        return JsonResponse({"error": "Authentication required"}, status=401)
+        return JsonResponse({"authenticated": False, "packs": []})
 
-    did = request.user.username
-    payload = get_user_drawer(did)
-    response = JsonResponse(payload)
+    user_did = request.user.username
+    packs = fetch_user_drawer_packs(user_did)
+    response = JsonResponse({
+        "authenticated": True,
+        "user_did": user_did,
+        "total_packs": len(packs),
+        "packs": packs,
+    })
     response["Cache-Control"] = "private, max-age=60"
     return response
+
+
+stickers_drawer = api_stickers_drawer
 
 
 def project_preview_image(request, pk):

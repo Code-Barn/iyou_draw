@@ -1107,7 +1107,7 @@
     }
   };
 
-  function addStickerNode(sticker) {
+  function addStickerNode(sticker, pos) {
     setTool("select");
     var isGif = sticker.isAnimated || (sticker.mime === "image/gif") || /\.gif$/i.test(sticker.src || "");
     if (isGif) {
@@ -1117,7 +1117,7 @@
           var bin = atob(src.split(",")[1]);
           var buf = new Uint8Array(bin.length);
           for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-          addAnimatedSticker(sticker, buf.buffer);
+          addAnimatedSticker(sticker, buf.buffer, pos);
           return;
         } catch (e) {}
       }
@@ -1128,10 +1128,10 @@
             return r.arrayBuffer();
           })
           .then(function (buffer) {
-            addAnimatedSticker(sticker, buffer);
+            addAnimatedSticker(sticker, buffer, pos);
           })
           .catch(function () {
-            addBabaFallbackSticker(sticker);
+            addBabaFallbackSticker(sticker, pos);
           });
         return;
       }
@@ -1139,19 +1139,22 @@
 
     if (sticker.src || sticker.dataUrl) {
       loadImage(sticker.src || sticker.dataUrl).then(
-        function (img) { addStaticSticker(sticker, img); },
-        function () { addBabaFallbackSticker(sticker); }
+        function (img) { addStaticSticker(sticker, img, pos); },
+        function () { addBabaFallbackSticker(sticker, pos); }
       );
       return;
     }
-    addBabaFallbackSticker(sticker);
+    addBabaFallbackSticker(sticker, pos);
   }
+
+  var spawnSticker = addStickerNode;
+  window.spawnSticker = addStickerNode;
 
   // The Blossom CDN is a separate failure domain from the vault: the catalogue
   // can resolve while every asset 404s (or the TLS cert is not yet valid). When
   // that happens we still place the sticker using the inline `fallback_svg_data`
   // poster that shipped with the catalogue entry.
-  function addBabaFallbackSticker(sticker) {
+  function addBabaFallbackSticker(sticker, pos) {
     if (sticker._fallbackAttempted) return;
     sticker._fallbackAttempted = true;
     if (!sticker.fallbackSrc) {
@@ -1165,7 +1168,7 @@
         // and a static one stays static. Either way the canonical CDN address
         // rides along on the entry, so a later save/load re-fetches the real
         // asset once the CDN is back.
-        addStaticSticker(sticker, img);
+        addStaticSticker(sticker, img, pos);
       },
       function () {
         console.warn("Sticker inline fallback failed too:", sticker.slug || sticker.id);
@@ -1190,7 +1193,7 @@
     };
   }
 
-  function addStaticSticker(sticker, img) {
+  function addStaticSticker(sticker, img, pos) {
     var natW = img.naturalWidth || img.width || sticker.width || 180;
     var natH = img.naturalHeight || img.height || sticker.height || 180;
     // Match uploaded-image placement so catalogue stickers sit at the same
@@ -1198,8 +1201,8 @@
     var scale = fitToCanvas(natW, natH);
     var w = Math.round(natW * scale);
     var h = Math.round(natH * scale);
-    var x = Math.round((canvasW - w) / 2);
-    var y = Math.round((canvasH - h) / 2);
+    var x = (pos && typeof pos.x === "number") ? Math.round(pos.x - w / 2) : Math.round((canvasW - w) / 2);
+    var y = (pos && typeof pos.y === "number") ? Math.round(pos.y - h / 2) : Math.round((canvasH - h) / 2);
 
     var imageNode = new Konva.Image({
       image: img,
@@ -1225,11 +1228,11 @@
     layer.batchDraw();
   }
 
-  function addAnimatedSticker(sticker, buffer) {
+  function addAnimatedSticker(sticker, buffer, pos) {
     var parsed = parseGif(buffer);
     if (!parsed) {
       loadImage(sticker.src || sticker.dataUrl).then(function (img) {
-        addStaticSticker(sticker, img);
+        addStaticSticker(sticker, img, pos);
       });
       return;
     }
@@ -1244,8 +1247,9 @@
     var scale = fitToCanvas(natW, natH);
     var w = Math.round(natW * scale);
     var h = Math.round(natH * scale);
-    var x = Math.round((canvasW - w) / 2);
-    var y = Math.round((canvasH - h) / 2);
+    var x = (pos && typeof pos.x === "number") ? Math.round(pos.x - w / 2) : Math.round((canvasW - w) / 2);
+    var y = (pos && typeof pos.y === "number") ? Math.round(pos.y - h / 2) : Math.round((canvasH - h) / 2);
+
 
     var imageNode = new Konva.Image({
       image: canvas,
@@ -1831,6 +1835,14 @@
     item.className = "baba-item";
     item.title = s.name || "Sticker";
     item.dataset.slug = s.slug || s.id || "";
+    item.draggable = true;
+    item.addEventListener("dragstart", function (e) {
+      try {
+        e.dataTransfer.setData("application/json", JSON.stringify(s));
+        e.dataTransfer.setData("text/plain", s.name || "Sticker");
+        e.dataTransfer.effectAllowed = "copy";
+      } catch (err) {}
+    });
 
     var preview = document.createElement("div");
     preview.className = "baba-preview";
@@ -1890,66 +1902,178 @@
     renderStickerGrid(babaCatalogGrid, stickers, "No stickers available.");
   }
 
-  // ---------- Per-DID drawer ----------
-  // The DID itself is never sent by the browser: the view resolves it from the
-  // session, so this is just a same-origin GET that 401s when signed out.
-  var babaDrawerState = "idle";
-  function loadBabaDrawer(force) {
-    if (!babaDrawerGrid) return;
-    if (!SESSION_DID) {
-      renderStickerGrid(babaDrawerGrid, [], "Sign in to see your drawer.");
-      return;
+  // ---------- Subscribed Sovereign Drawer ----------
+  var babaDrawerLoaded = false;
+  var babaDrawerLoading = false;
+
+  function loadSubscribedDrawer(force) {
+    var loadingEl = document.getElementById("baba-drawer-loading");
+    var packsEl = document.getElementById("baba-drawer-packs");
+    if (!packsEl) return;
+
+    if (babaDrawerLoaded && !force) return;
+    if (babaDrawerLoading) return;
+    babaDrawerLoading = true;
+
+    if (loadingEl) {
+      loadingEl.hidden = false;
+      loadingEl.classList.remove("hidden");
     }
-    if (babaDrawerState === "loaded" && !force) return;
-    if (babaDrawerState === "loading") return;
-    babaDrawerState = "loading";
-    showBabaGridStatus(babaDrawerGrid, "loading", "Loading your drawer…");
 
     fetch("/canvas/api/stickers/drawer/")
       .then(function (r) {
-        if (r.status === 401) {
-          babaDrawerState = "error";
-          showBabaGridStatus(babaDrawerGrid, "error", "Sign in to see your drawer.");
-          return null;
-        }
         if (!r.ok) throw new Error("Drawer fetch " + r.status);
         return r.json();
       })
       .then(function (data) {
-        if (!data) return;
-        babaDrawerState = "loaded";
-        if (data.source === "unavailable") {
-          showBabaGridStatus(
-            babaDrawerGrid,
-            "error",
-            "Sticker vault unavailable. Your stickers are safe — try again shortly.",
-            "Retry",
-            function () { loadBabaDrawer(true); }
-          );
-          return;
+        babaDrawerLoading = false;
+        babaDrawerLoaded = true;
+        if (loadingEl) {
+          loadingEl.hidden = true;
+          loadingEl.classList.add("hidden");
         }
-        renderStickerGrid(babaDrawerGrid, data.stickers || [], "No stickers in your drawer yet.");
+        renderSubscribedPacks(packsEl, data);
       })
       .catch(function (err) {
+        babaDrawerLoading = false;
         console.warn("Could not load /canvas/api/stickers/drawer/:", err);
-        babaDrawerState = "error";
-        showBabaGridStatus(
-          babaDrawerGrid,
-          "error",
-          "Could not load your drawer.",
-          "Retry",
-          function () { loadBabaDrawer(true); }
-        );
+        if (loadingEl) {
+          loadingEl.hidden = true;
+          loadingEl.classList.add("hidden");
+        }
+        packsEl.innerHTML = "";
+        var errCard = document.createElement("div");
+        errCard.className = "rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/70 dark:bg-rose-950/40 p-4 text-center text-xs text-rose-700 dark:text-rose-300";
+        errCard.innerHTML = '<p class="mb-2">Could not sync your sovereign drawer.</p><button type="button" class="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded font-mono text-xs">Retry</button>';
+        errCard.querySelector("button").addEventListener("click", function () {
+          loadSubscribedDrawer(true);
+        });
+        packsEl.appendChild(errCard);
       });
   }
 
-  function initBabaDrawerTab() {
-    if (!babaDrawerTabBtn) return;
-    if (!SESSION_DID) {
-      babaDrawerTabBtn.hidden = true;
+  function renderSubscribedPacks(packsEl, data) {
+    packsEl.innerHTML = "";
+
+    // If !data.authenticated: Display a clean card with "Sign in with Sovereign Key to access your custom sticker drawer" linking to /oidc/authenticate/.
+    if (!data || !data.authenticated) {
+      var authCard = document.createElement("div");
+      authCard.className = "rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 p-5 text-center shadow-sm";
+      authCard.innerHTML =
+        '<div class="w-10 h-10 mx-auto mb-3 rounded-full bg-fuchsia-100 dark:bg-fuchsia-950/60 flex items-center justify-center text-fuchsia-600 dark:text-fuchsia-400 text-lg">🔑</div>' +
+        '<h4 class="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1">Sign in with Sovereign Key</h4>' +
+        '<p class="text-xs text-slate-600 dark:text-slate-400 mb-4">Sign in with Sovereign Key to access your custom sticker drawer</p>' +
+        '<a href="/oidc/authenticate/" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-mono font-semibold rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white transition-colors shadow-sm">🔑 Authenticate</a>';
+      packsEl.appendChild(authCard);
       return;
     }
-    babaDrawerTabBtn.hidden = false;
+
+    // If data.packs.length === 0: Display "Your drawer is empty. Browse baba.iyou.me to subscribe to packs!" with a link to https://baba.iyou.me.
+    var packs = data.packs || [];
+    if (!packs.length) {
+      var emptyCard = document.createElement("div");
+      emptyCard.className = "rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 p-5 text-center shadow-sm";
+      emptyCard.innerHTML =
+        '<div class="w-10 h-10 mx-auto mb-3 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 text-lg">📦</div>' +
+        '<h4 class="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1">Your drawer is empty</h4>' +
+        '<p class="text-xs text-slate-600 dark:text-slate-400 mb-4">Your drawer is empty. Browse baba.iyou.me to subscribe to packs!</p>' +
+        '<a href="https://baba.iyou.me" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-mono font-semibold rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white transition-colors shadow-sm">Browse baba.iyou.me</a>';
+      packsEl.appendChild(emptyCard);
+      return;
+    }
+
+    // Otherwise: Render each pack with its title and a responsive grid of sticker tiles.
+    packs.forEach(function (pack) {
+      var packSection = document.createElement("div");
+      packSection.className = "pack-section space-y-2 pb-3 border-b border-slate-100 dark:border-slate-800/80 last:border-b-0";
+
+      var packHeader = document.createElement("div");
+      packHeader.className = "flex items-center justify-between px-1";
+
+      var packTitle = document.createElement("h4");
+      packTitle.className = "text-xs font-mono font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5";
+
+      var icon = document.createElement("span");
+      icon.className = "text-fuchsia-500";
+      icon.textContent = "📁";
+      packTitle.appendChild(icon);
+
+      var titleText = document.createTextNode(" " + (pack.title || "Untitled Pack"));
+      packTitle.appendChild(titleText);
+
+      var countSpan = document.createElement("span");
+      countSpan.className = "text-[10px] font-normal text-slate-500 dark:text-slate-400 ml-1";
+      countSpan.textContent = "(" + (pack.sticker_count || (pack.stickers && pack.stickers.length) || 0) + ")";
+      packTitle.appendChild(countSpan);
+
+      packHeader.appendChild(packTitle);
+      packSection.appendChild(packHeader);
+
+      var grid = document.createElement("div");
+      grid.className = "baba-grid";
+
+      (pack.stickers || []).forEach(function (sticker) {
+        var item = buildBabaItem(sticker, function (s) {
+          addStickerNode(s);
+          toggleBabaPanel(false);
+        });
+        grid.appendChild(item);
+      });
+
+      packSection.appendChild(grid);
+      packsEl.appendChild(packSection);
+    });
+  }
+
+  // Alias loadBabaDrawer to loadSubscribedDrawer for backwards compatibility
+  var loadBabaDrawer = loadSubscribedDrawer;
+
+  function switchBabaTab(tab) {
+    var tabEssentials = document.getElementById("baba-tab-essentials");
+    var tabDrawer = document.getElementById("baba-tab-drawer");
+    var catTab = document.getElementById("baba-catalog-tab");
+    var drawerCont = document.getElementById("baba-drawer-container");
+
+    if (tab === "essentials" || tab === "catalog") {
+      if (tabEssentials) {
+        tabEssentials.className = "px-2.5 py-1 text-xs font-mono font-bold rounded-lg transition-colors bg-fuchsia-600 text-white";
+      }
+      if (tabDrawer) {
+        tabDrawer.className = "px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white";
+      }
+      if (catTab) {
+        catTab.hidden = false;
+        catTab.classList.remove("hidden");
+      }
+      if (drawerCont) {
+        drawerCont.hidden = true;
+        drawerCont.classList.add("hidden");
+      }
+      loadBabaCatalog();
+    } else if (tab === "drawer") {
+      if (tabDrawer) {
+        tabDrawer.className = "px-2.5 py-1 text-xs font-mono font-bold rounded-lg transition-colors bg-fuchsia-600 text-white";
+      }
+      if (tabEssentials) {
+        tabEssentials.className = "px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white";
+      }
+      if (catTab) {
+        catTab.hidden = true;
+        catTab.classList.add("hidden");
+      }
+      if (drawerCont) {
+        drawerCont.hidden = false;
+        drawerCont.classList.remove("hidden");
+      }
+      loadSubscribedDrawer();
+    }
+  }
+
+  function initBabaDrawerTab() {
+    var tabDrawer = document.getElementById("baba-tab-drawer");
+    if (!tabDrawer) return;
+    tabDrawer.hidden = false;
+    tabDrawer.classList.remove("hidden");
   }
 
   function loadBabaVault() {
@@ -4953,6 +5077,19 @@
       if (!babaPanel.contains(e.target)) closeBabaPanel();
     });
 
+    var babaTabEssentials = document.getElementById("baba-tab-essentials");
+    var babaTabDrawer = document.getElementById("baba-tab-drawer");
+    if (babaTabEssentials) {
+      babaTabEssentials.addEventListener("click", function () {
+        switchBabaTab("essentials");
+      });
+    }
+    if (babaTabDrawer) {
+      babaTabDrawer.addEventListener("click", function () {
+        switchBabaTab("drawer");
+      });
+    }
+
     var babaTabs = babaPanel.querySelectorAll(".tab-btn");
     babaTabs.forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -4960,15 +5097,9 @@
         btn.classList.add("active");
         var tab = btn.dataset.tab;
         if (tab === "catalog") {
-          if (babaCatalogTab) babaCatalogTab.hidden = false;
-          if (babaVaultTab) babaVaultTab.hidden = true;
-          if (babaDrawerTab) babaDrawerTab.hidden = true;
+          switchBabaTab("essentials");
         } else if (tab === "drawer") {
-          if (babaCatalogTab) babaCatalogTab.hidden = true;
-          if (babaVaultTab) babaVaultTab.hidden = true;
-          if (babaDrawerTab) babaDrawerTab.hidden = false;
-          // Lazy: nobody pays for the drawer request unless they open it.
-          loadBabaDrawer();
+          switchBabaTab("drawer");
         } else if (tab === "vault") {
           if (babaCatalogTab) babaCatalogTab.hidden = true;
           if (babaVaultTab) babaVaultTab.hidden = false;
@@ -5743,6 +5874,21 @@
   workspace.addEventListener("drop", function (e) {
     e.preventDefault();
     workspace.classList.remove("dragging");
+    var stickerJson = e.dataTransfer.getData("application/json");
+    if (stickerJson) {
+      try {
+        var stickerData = JSON.parse(stickerJson);
+        if (stickerData && (stickerData.src || stickerData.fallbackSrc || stickerData.dataUrl)) {
+          var hr = hostRect();
+          var pos = {
+            x: (e.clientX - hr.left - stage.x()) / stage.scaleX(),
+            y: (e.clientY - hr.top - stage.y()) / stage.scaleY(),
+          };
+          addStickerNode(stickerData, pos);
+          return;
+        }
+      } catch (err) {}
+    }
     var file = e.dataTransfer.files[0];
     if (!file) return;
     // Dropped videos route through the same background/floating prompt as the

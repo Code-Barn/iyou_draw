@@ -11,6 +11,7 @@ from django.test import TestCase, override_settings
 
 from canvas.baba import (
     _load_static_manifest,
+    fetch_user_drawer_packs,
     get_canonical_pack,
     get_user_drawer,
     normalize_sticker,
@@ -249,3 +250,51 @@ class UserDrawerTests(TestCase):
         with override_settings(BABA_BASE_URL=""):
             pack = get_canonical_pack()
         self.assertEqual(pack["source"], "static")
+
+
+class FetchUserDrawerPacksTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_empty_did_short_circuits(self):
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            self.assertEqual(fetch_user_drawer_packs(""), [])
+            self.assertEqual(fetch_user_drawer_packs(None), [])
+        get.assert_not_called()
+
+    def test_normalizes_and_returns_packs(self):
+        payload = {
+            "packs": [
+                {
+                    "id": "pack-1",
+                    "title": "Fun Stickers",
+                    "slug": "fun-stickers",
+                    "stickers": [CANONICAL_STICKER],
+                }
+            ]
+        }
+        with mock.patch("apps.canvas.baba.requests.get") as get:
+            get.return_value = mock.Mock(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: payload,
+            )
+            packs = fetch_user_drawer_packs("did:key:z6MkTest")
+        self.assertEqual(len(packs), 1)
+        self.assertEqual(packs[0]["id"], "pack-1")
+        self.assertEqual(packs[0]["title"], "Fun Stickers")
+        self.assertEqual(packs[0]["slug"], "fun-stickers")
+        self.assertEqual(packs[0]["sticker_count"], 1)
+        self.assertEqual(packs[0]["stickers"][0]["name"], "Heart Sparkle")
+
+    def test_satellite_down_returns_empty_list(self):
+        import requests
+
+        with mock.patch("apps.canvas.baba.requests.get", side_effect=requests.ConnectionError()):
+            packs = fetch_user_drawer_packs("did:key:z6MkTest")
+        self.assertEqual(packs, [])
+
+    def test_base_url_blank_returns_empty_list(self):
+        with override_settings(BABA_BASE_URL=""):
+            packs = fetch_user_drawer_packs("did:key:z6MkTest")
+        self.assertEqual(packs, [])

@@ -151,29 +151,44 @@
           </svg>
         </button>
       </div>
-      <div class="baba-tabs">
-        <button type="button" class="tab-btn active" data-tab="catalog">Starter Pack</button>
-        <button type="button" class="tab-btn" data-tab="drawer" id="baba-tab-drawer" hidden>My Drawer</button>
-        <button type="button" class="tab-btn" data-tab="vault">My Custom</button>
+      <!-- Baba Drawer Tabs -->
+      <div class="flex items-center gap-1 p-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70">
+        <button type="button" 
+                id="baba-tab-essentials" 
+                class="px-2.5 py-1 text-xs font-mono font-bold rounded-lg transition-colors bg-fuchsia-600 text-white">
+          ⭐ Essentials
+        </button>
+        <button type="button" 
+                id="baba-tab-drawer" 
+                class="px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+          📥 My Drawer
+        </button>
       </div>
-      <div class="baba-tab-content" id="baba-catalog-tab">
+
+      <!-- Essentials Grid (Visible by default) -->
+      <div class="baba-tab-content flex-1 overflow-y-auto" id="baba-catalog-tab">
         <div class="baba-grid" id="baba-catalog-grid">
           <!-- Dynamically hydrated from manifest -->
         </div>
       </div>
-      <div class="baba-tab-content" id="baba-drawer-tab" hidden>
-        <div class="baba-grid" id="baba-drawer-grid">
-          <!-- Lazily hydrated from the per-DID drawer -->
+
+      <!-- Subscribed Drawer Container (Hidden by default) -->
+      <div id="baba-drawer-container" class="hidden flex-1 overflow-y-auto p-3 space-y-4">
+        <div id="baba-drawer-loading" class="text-center py-6 text-xs font-mono text-slate-400 animate-pulse">
+          Syncing sovereign drawer...
         </div>
+        <div id="baba-drawer-packs" class="space-y-4"></div>
+        <div id="baba-drawer-grid" class="hidden"></div>
       </div>
-      <div class="baba-tab-content" id="baba-vault-tab" hidden>
+
+      <div class="baba-tab-content hidden" id="baba-vault-tab" hidden>
         <div class="vault-upload-bar">
           <label for="baba-file-input" class="upload-label">
             <span>➕ Upload Sticker (PNG/GIF/SVG)</span>
           </label>
           <input type="file" id="baba-file-input" accept="image/png,image/gif,image/webp,image/svg+xml" hidden>
         </div>
-        <div class="baba-grid" id="baba-vault-grid">
+        <div class="baba-grid hidden" id="baba-vault-grid">
           <!-- Populated from IndexedDB -->
         </div>
       </div>

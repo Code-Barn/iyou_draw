@@ -37,6 +37,8 @@ DRAWER_PATH_TEMPLATE = "/api/v1/users/{did}/drawer/"
 CANONICAL_CACHE_KEY = "baba:canonical:v1"
 DRAWER_CACHE_KEY_TEMPLATE = "baba:drawer:v1:{did}"
 
+BABA_BASE_URL = getattr(settings, "BABA_BASE_URL", "https://baba.iyou.me")
+
 # Guard rails so a malformed or hostile upstream response can never balloon a
 # response body or wedge a cache entry.
 MAX_UPSTICKERS = 500
@@ -220,7 +222,7 @@ def _load_static_manifest():
     }
 
 
-def _get_json(path, cache_key, cache_seconds):
+def _get_json(path_or_url, cache_key=None, cache_seconds=0):
     """Fetch + cache one upstream document, or return ``None`` to signal fallback."""
     if cache_key is not None and cache_seconds > 0:
         cached = cache.get(cache_key)
@@ -228,11 +230,16 @@ def _get_json(path, cache_key, cache_seconds):
             return cached
 
     base = _base_url()
-    if not base:
-        logger.info("BABA_BASE_URL is not configured; using static sticker manifest")
-        return None
+    if path_or_url.startswith("http://") or path_or_url.startswith("https://"):
+        if getattr(settings, "BABA_BASE_URL", None) == "":
+            return None
+        url = path_or_url
+    else:
+        if not base:
+            logger.info("BABA_BASE_URL is not configured; using static sticker manifest")
+            return None
+        url = base + path_or_url
 
-    url = base + path
     try:
         response = requests.get(url, timeout=_timeout())
         response.raise_for_status()
@@ -246,6 +253,43 @@ def _get_json(path, cache_key, cache_seconds):
     if cache_key is not None and cache_seconds > 0:
         cache.set(cache_key, payload, cache_seconds)
     return payload
+
+
+def fetch_user_drawer_packs(user_did: str) -> list[dict]:
+    """
+    Fetch all sticker packs bookmarked in the user's sovereign drawer
+    from upstream iyou_baba (BABA_BASE_URL).
+    """
+    if not user_did:
+        return []
+
+    base_url = _base_url() or BABA_BASE_URL
+    if not base_url:
+        return []
+
+    quoted_did = urllib.parse.quote(str(user_did).strip(), safe="")
+    url = f"{base_url}/api/v1/users/{quoted_did}/drawer/"
+    cache_key = DRAWER_CACHE_KEY_TEMPLATE.format(did=quoted_did)
+    cache_ttl = _cache_seconds("BABA_DRAWER_CACHE_SECONDS", 60)
+    payload = _get_json(url, cache_key=cache_key, cache_seconds=cache_ttl)
+    if not payload or not isinstance(payload, dict):
+        return []
+
+    raw_packs = payload.get("packs", [])
+    normalized_packs = []
+    for p in raw_packs:
+        if not isinstance(p, dict):
+            continue
+        stickers = [normalize_sticker(s) for s in p.get("stickers", []) if s]
+        stickers = [s for s in stickers if s is not None]
+        normalized_packs.append({
+            "id": p.get("id"),
+            "title": p.get("title", "Untitled Pack"),
+            "slug": p.get("slug", ""),
+            "sticker_count": len(stickers),
+            "stickers": stickers,
+        })
+    return normalized_packs
 
 
 def get_canonical_pack():
