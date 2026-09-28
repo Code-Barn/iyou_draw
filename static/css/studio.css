@@ -2287,6 +2287,15 @@ body.story-mode #btn-dock-bubble:hover {
   display: none !important;
 }
 
+#btn-node-lock-ratio.unlocked {
+  color: #fbbf24 !important;
+}
+
+#btn-node-lock-ratio.unlocked:hover {
+  color: #fcd34d !important;
+  background: rgba(251, 191, 36, 0.15) !important;
+}
+
 /* ---------- Text Editor Floating [ ✓ Done ] Accessory ---------- */
 #btn-text-done {
   position: fixed;

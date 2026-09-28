@@ -229,6 +229,8 @@
   var zOrderChips = document.getElementById("selection-zorder-chips");
   var btnZOrderUp = document.getElementById("btn-zorder-up");
   var btnZOrderDown = document.getElementById("btn-zorder-down");
+  var btnNodeLockRatio = document.getElementById("btn-node-lock-ratio");
+  var lockRatioIcon = document.getElementById("lock-ratio-icon");
   var btnNodeDelete = document.getElementById("btn-node-delete");
   var zOrderRafId = null;
 
@@ -471,12 +473,14 @@
   // existing artwork on its first painted frame.
   function addEntry(type, name, node, extra, opts) {
     var asBackground = !!(opts && opts.background);
+    var defaultLock = (type === "image" || type === "sticker" || type === "gif" || type === "video");
     var entry = Object.assign({
       id: node.id() || uid(),
       type: type,
       name: name,
       visible: true,
       locked: false,
+      lockAspectRatio: defaultLock,
       node: node,
     }, extra || {});
     if (!node.id()) node.id(entry.id);
@@ -717,10 +721,35 @@
     if (!entry || entry.locked) return;
     deselect(true);
     selectedId = id;
+    var isLocked = (entry.lockAspectRatio !== false);
     if (!videoRecording) {
-      transformer.keepRatio(entry.type === "sticker");
+      if (isLocked) {
+        transformer.keepRatio(true);
+        transformer.enabledAnchors(["top-left", "top-right", "bottom-left", "bottom-right"]);
+      } else {
+        transformer.keepRatio(false);
+        transformer.enabledAnchors([
+          "top-left", "top-center", "top-right",
+          "middle-right", "bottom-right", "bottom-center",
+          "bottom-left", "middle-left"
+        ]);
+      }
       transformer.attachTo(entry.node);
       transformer.moveToTop();
+      transformer.batchDraw();
+    }
+    var lockBtn = btnNodeLockRatio || document.getElementById("btn-node-lock-ratio");
+    var lockIcon = lockRatioIcon || document.getElementById("lock-ratio-icon");
+    if (lockBtn && lockIcon) {
+      if (isLocked) {
+        lockIcon.textContent = "🔒";
+        lockBtn.classList.remove("unlocked");
+        lockBtn.title = "Lock Proportions (Active)";
+      } else {
+        lockIcon.textContent = "🔓";
+        lockBtn.classList.add("unlocked");
+        lockBtn.title = "Freeform Stretch (Active)";
+      }
     }
     showTextToolbar(entry);
     showShapeToolbar(entry);
@@ -864,6 +893,7 @@
     });
     layer.add(node);
     var entry = addEntry("text", "Text", node, { textNode: node.textNode || node, background: null });
+    entry.lockAspectRatio = false;
     startTextEdit(entry);
     selectNode(entry.id);
     return entry;
@@ -880,6 +910,7 @@
     if (!node) return null;
     layer.add(node);
     var entry = addEntry("shape", SHAPE_NAMES[type] || "Shape", node, { shapeType: type });
+    entry.lockAspectRatio = (type === "circle" || type === "star");
     selectNode(entry.id);
     return entry;
   }
@@ -997,6 +1028,7 @@
     loadImage(src).then(function (img) {
       var newEntry = addImageNode(img, src, null, s.name);
       if (newEntry) {
+        newEntry.lockAspectRatio = true;
         selectNode(newEntry.id);
         setTool("select");
       }
@@ -1222,8 +1254,10 @@
         naturalW: natW,
         naturalH: natH,
         isAnimated: !!sticker.isAnimated,
+        lockAspectRatio: true,
       }
     ));
+    entry.lockAspectRatio = true;
     selectNode(entry.id);
     setTool("select");
     layer.batchDraw();
@@ -1269,8 +1303,10 @@
         naturalW: natW,
         naturalH: natH,
         isAnimated: true,
+        lockAspectRatio: true,
       }
     ));
+    entry.lockAspectRatio = true;
 
     var runtime = {
       frames: parsed.frames,
@@ -1366,6 +1402,7 @@
     });
     layer.add(imageNode);
     var entry = addEntry("image", name || "Image", imageNode);
+    entry.lockAspectRatio = true;
     entry.mime = file && file.type ? file.type : "image/png";
     entry.naturalW = img.naturalWidth || img.width;
     entry.naturalH = img.naturalHeight || img.height;
@@ -1460,8 +1497,10 @@
       src: fileOrUrl,
       muted: true,
       isBackground: asBackground,
+      lockAspectRatio: true,
     }, { background: asBackground });
     entryRef = entry;
+    entry.lockAspectRatio = true;
     entry.mime = file && file.type ? file.type : "video/mp4";
     if (file && buffer) attachBlossom(entry, file, buffer);
     videos.set(entry.id, entry);
@@ -1550,6 +1589,7 @@
       });
       layer.add(imageNode);
       var entry = addEntry("gif", "GIF", imageNode);
+      entry.lockAspectRatio = true;
       entry.mime = file && file.type ? file.type : "image/gif";
       entry.naturalW = w;
       entry.naturalH = h;
@@ -1590,6 +1630,7 @@
         });
         layer.add(imageNode);
         var entry = addEntry("gif", "GIF", imageNode);
+        entry.lockAspectRatio = true;
         entry.mime = file && file.type ? file.type : "image/gif";
         entry.naturalW = source.width;
         entry.naturalH = source.height;
@@ -2835,10 +2876,14 @@
   }
 
   function applyHistoryState(serialized) {
+    var prevSelected = selectedId;
     recording = false;
     purgeAllNodes();
     try {
       restoreManifest(JSON.parse(serialized));
+      if (prevSelected && layerMap.has(prevSelected)) {
+        selectNode(prevSelected);
+      }
     } catch (e) {}
     recording = true;
     updateHistoryButtons();
@@ -3301,6 +3346,7 @@
       name: entry.name,
       visible: entry.visible,
       locked: entry.locked,
+      lockAspectRatio: Boolean(entry.lockAspectRatio),
     };
     var base = ["x", "y", "width", "height", "rotation", "scaleX", "scaleY", "opacity"];
 
@@ -4302,6 +4348,9 @@
       name: a.name || ((a.type === "rainbow" || a.brushStyle === "rainbow") ? "Rainbow Stroke" : (a.brushStyle === "glow" ? "Neon Glow" : "Brush")),
       visible: a.visible !== false,
       locked: !!a.locked,
+      lockAspectRatio: (a.lockAspectRatio !== undefined)
+        ? (a.lockAspectRatio !== false)
+        : (a.type === "image" || a.type === "sticker" || a.type === "gif" || a.type === "video" || (a.type === "shape" && (a.shapeType === "circle" || a.shapeType === "star"))),
       node: node
     }, extra);
     if (extra.isBackground) entry.locked = true;
@@ -5630,6 +5679,21 @@
     if (btnZOrderDown) {
       btnZOrderDown.disabled = !hasSelection || idx >= layers.length - 1;
     }
+    var entry = selectedId ? layerMap.get(selectedId) : null;
+    var lockBtn = btnNodeLockRatio || document.getElementById("btn-node-lock-ratio");
+    var lockIcon = lockRatioIcon || document.getElementById("lock-ratio-icon");
+    if (lockBtn && lockIcon && entry) {
+      var isLocked = (entry.lockAspectRatio !== false);
+      if (isLocked) {
+        lockIcon.textContent = "🔒";
+        lockBtn.classList.remove("unlocked");
+        lockBtn.title = "Lock Proportions (Active)";
+      } else {
+        lockIcon.textContent = "🔓";
+        lockBtn.classList.add("unlocked");
+        lockBtn.title = "Freeform Stretch (Active)";
+      }
+    }
   }
 
   function positionZOrderChips() {
@@ -5734,6 +5798,22 @@
     btnZOrderDown.addEventListener("click", function (e) {
       e.stopPropagation();
       nudgeSelectionZOrder("down");
+    });
+  }
+  if (btnNodeLockRatio) {
+    btnNodeLockRatio.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!selectedId) return;
+      var entry = layerMap.get(selectedId) || layers.find(function (l) { return l.id === selectedId; });
+      if (!entry) return;
+
+      pushHistory();
+      var wasLocked = (entry.lockAspectRatio !== false);
+      entry.lockAspectRatio = !wasLocked;
+      selectNode(entry.id);
+      layer.batchDraw();
+      pushHistory();
     });
   }
   if (btnNodeDelete) {
