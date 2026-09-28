@@ -1,6 +1,6 @@
 # iyou_draw — Developer Guide & Canonical Architecture Reference
 
-> **Single Source of Truth** for the architecture, authentication contracts, canvas engine, navigation mechanics, export pipelines, and sovereign ecosystem standards of `iyou_draw`.
+> **Single Source of Truth** for the architecture, authentication contracts, canvas engine, navigation mechanics, expressive brush suites, layer merging, sticker forge pipelines, and sovereign ecosystem standards of `iyou_draw`.
 
 ---
 
@@ -16,8 +16,9 @@
 | **Image Processing** | Pillow (PIL) | Server-side image decoding, thumbnail inspection, header verification |
 | **Canvas Engine** | Konva.js 9.3 | Hardware-accelerated 2D scene graph, node transformations, event propagation |
 | **GIF Pipeline** | `omggif` (bare `GifReader`) | Frame-accurate animated GIF decoding into `ImageData` buffers |
-| **Media Export** | `MediaRecorder` + `HTMLCanvasElement.captureStream` | Client-side 1:1 native WebM animated recording |
+| **Media Export** | `MediaRecorder` + `HTMLCanvasElement.captureStream` | Client-side 1:1 native WebM animated recording & mobile Web Share |
 | **Asset Sovereignty** | Blossom (BUD-01 PUT) + Web Crypto SHA-256 | Content-addressed blob store and Nostr NIP-94 metadata export |
+| **Sticker Ecosystem** | Upstream `baba.iyou.me` API + IndexedDB Vault | Sovereign sticker catalogue, user drawer proxy, and local sticker vault |
 | **CSS Architecture** | Tailwind CSS 3.4 CLI (Compiled) | Minified static stylesheet (`output.css`) complying with Ecosystem Rule 7 |
 | **Authentication** | OIDC Authorization Code Flow with PKCE | Secretless public client posture against Sovereign IDP (`https://iyou.me`) |
 
@@ -85,6 +86,12 @@ The canvas engine in [`static/js/canvas_engine.js`](file:///Users/macuser/CODE_B
 - This 300px vertical buffer guarantees that a 9:16 portrait artboard can scroll upward well clear of the floating bottom dock (>160px clearance), eliminating tool obstruction.
 - `fitStage()` calculates viewport dimensions and centers the artboard cleanly while preserving vertical scroll freedom.
 
+### 3.4 Touch & Viewport Hardening
+- **Flex-Centering Stage Layout**: `#workspace` and `#stage-wrap` utilize flex centering with responsive clearance to eliminate header squish and artboard clipping on compact mobile viewports.
+- **Double-Tap Auto-Fit & Re-Center**: Rapid double-tap on `#workspace` (or double-click on empty canvas space) smoothly triggers `fitStage()` and `centerStage()`.
+- **Canvas-Tap Drawer Dismissals**: Tapping or clicking empty canvas space automatically dismisses open side panels (`#baba-panel`, `#shapes-panel`) without creating stray brush strokes or unintended text nodes.
+- **Brush Selection Safety Guard**: While a node is selected, pointer-down events on that node or its transformer handles suppress painting and delegate directly to transformer drag/resize.
+
 ---
 
 ## 4. Immersive Story Mode
@@ -115,13 +122,114 @@ Snapchat/Instagram-style full-bleed composing mode for vertical (9:16) creation.
 - Tool buttons collapse into 40×40px circular action icons with labels hidden (`.label { display: none !important; }`).
 - `fitStage()` automatically sets padding to `0px`, scaling 9:16 artboards edge-to-edge.
 
+### 4.3 Mobile Auto-Story Mode Posture
+- **Viewport Detection (`evaluateMobileStoryPosture`)**: On mobile portrait viewports ($\le 768\text{px}$ width and height > width), new collage projects automatically launch in Immersive Story Mode.
+- **Zero-Flash `<head>` Preload**: Inline `<script>` in `<head>` applies `html.preload-story-mode` before DOM rendering to prevent visual reflow or layout jumps.
+- **Session Dismissal Memory**: Explicit user exit from story mode records `sessionStorage.setItem('draw_story_mode_dismissed', 'true')`, respecting user choice for the remainder of the session.
+
 ---
 
-## 5. Media & Export Pipeline
+## 5. Expressive Brush & Typographic Palette
 
-### 5.1 Isolated 1:1 Animated WebM Export (`exportAnimatedLoop`)
+### 5.1 Neon Glow Brush
+- Renders glowing neon tube strokes utilizing Konva's native shadow blur and opacity pipeline:
+  ```javascript
+  shadowBlur: 14,
+  shadowColor: activeColor,
+  shadowOpacity: 0.9,
+  lineCap: "round",
+  lineJoin: "round"
+  ```
+- Persisted cleanly in project manifests with `brushStyle: "glow"`.
+
+### 5.2 Rainbow Pen
+- Draws dynamic multi-colored strokes that cycle through the full HSL color spectrum (`hsl(${hue}, 100%, 50%)`) as the pointer or touch moves.
+- Groups continuous rainbow segments under an atomic `Konva.Group` layer entry (`type: "rainbow"`), ensuring selection, dragging, z-ordering, and undo/redo treat the stroke as a unified vector entity.
+
+### 5.3 Curated 6-Font Typographic Palette
+Loaded in `templates/canvas/studio.html` with `display=swap`:
+1. **Inter** (`sans-serif`): Clean, modern UI standard.
+2. **Playfair Display** (`serif`): Elegant editorial serif.
+3. **Anton** (`impact`): Bold, punchy display caps for poster headlines.
+4. **Comic Neue** (`casual`): Friendly, rounded casual comic typography.
+5. **Caveat** (`handwriting`): Natural, expressive cursive script.
+6. **Press Start 2P** (`pixel`): 8-bit retro arcade pixel lettering.
+
+### 5.4 Floating Text Done Accessory (`#btn-text-done`)
+While inline text editing is active on `#canvas-text-editor`, a floating `[ ✓ Done ]` accessory is pinned above the top-right corner of the textarea, allowing mobile users to dismiss the virtual keyboard and commit text changes with a single tap.
+
+---
+
+## 6. Layer Management & Selection Architecture
+
+### 6.1 Selection Micro-Action Pill (`#selection-zorder-chips`)
+Replaces verbose forward/backward buttons with an ergonomic glassmorphic floating pill pinned 14px directly above the active node's bounding rectangle:
+`[ ▲ ] [ ▼ ] [ 🔒 ] [ ⤓ ] [ ⭐ ] [ ✕ ]`
+- `[ ▲ ]` (Bring Forward): Nudges layer higher in the z-stack (`moveLayer(id, -1)`).
+- `[ ▼ ]` (Send Backward): Nudges layer lower in the z-stack (`moveLayer(id, 1)`).
+- `[ 🔒 ]` / `[ 🔓 ]`: Real-time aspect ratio constraint lock toggle.
+- `[ ⤓ ]`: Merge selected layer down into the layer directly beneath it.
+- `[ ⭐ ]`: Bake selected layer into an isolated Baba Sticker.
+- `[ ✕ ]`: Delete layer with clean undo history.
+
+### 6.2 Aspect Ratio Guard (`lockAspectRatio`)
+Prevents accidental distortion during canvas transformations:
+- **Default Constraints**:
+  - `lockAspectRatio = true` for media (images, Baba stickers, GIFs, floating videos) and proportional shapes (`circle`, `star`).
+  - `lockAspectRatio = false` for freeform shapes (`rect`, `bubble`, `arrow`, `line`) and wrapping text.
+- **Transformer Reconfiguration**:
+  - When locked (`🔒`): `transformer.keepRatio(true)` with 4 corner anchors only (`['top-left', 'top-right', 'bottom-left', 'bottom-right']`).
+  - When unlocked (`🔓`): `transformer.keepRatio(false)` with all 8 resizing anchors enabled.
+- **Visual Feedback**: `#btn-node-lock-ratio.unlocked` glows in warm amber (`#fbbf24`).
+- **Persistence**: Persisted as `lockAspectRatio: Boolean(entry.lockAspectRatio)` in `serializeEntry()` and restored in `createNodeFromAttrs()`.
+
+### 6.3 Layer Merging Engine (`mergeDown`)
+Allows flattening a layer into the layer directly beneath it in the z-stack:
+1. **Validation**: Guards against merging background plates or locked layers with toast feedback.
+2. **Bounding Box Union**: Computes stage-coordinate bounding rectangle covering both `topNode` and `lowerNode`:
+   $$\text{minX} = \min(\text{top.x}, \text{lower.x}), \quad \text{minY} = \min(\text{top.y}, \text{lower.y})$$
+   $$\text{width} = \max(\text{top.right}, \text{lower.right}) - \text{minX}, \quad \text{height} = \max(\text{top.bottom}, \text{lower.bottom}) - \text{minY}$$
+3. **Offscreen 1:1 Raster Flattening**:
+   - Isolates the two layers and renders them onto an offscreen canvas at 1:1 pixel resolution with transparent background.
+   - Generates PNG data URL: `mergeCanvas.toDataURL('image/png')`.
+4. **Node Replacement**:
+   - Destroys previous nodes and replaces them with a single `Konva.Image` node positioned at `(minX, minY)` with `width` and `height`.
+   - Preserves z-stack ordering, selects the new merged node, and pushes to history for full undo/redo reversibility.
+
+### 6.4 "Bake to Baba Sticker" Forge Pipeline (`bakeToSticker`)
+Turns any canvas artwork or merged group into a standalone sticker:
+1. **Tightly Cropped Bounding Box**: Calculates tight visual bounding rectangle with 8px padding.
+2. **Isolated Render**: Renders the element on an offscreen transparent canvas and extracts a high-res transparent PNG blob.
+3. **Sticker Forge Modal (`#sticker-forge-modal`)**:
+   - Displays sticker preview over a transparency checkerboard background (`.sticker-forge-preview-wrap`).
+   - Displays live pixel dimensions (`W × H px`).
+   - Allows naming the custom sticker (`#forge-sticker-name`).
+   - `[ Save to Device ]` (`#btn-forge-download`): Downloads `baba_sticker_<title>_<timestamp>.png` (delegates to mobile Web Share on supported devices).
+   - `[ Send to Baba Vault ]` (`#btn-forge-vault`): Directly persists the sticker payload to client IndexedDB `babaVault` (`baba_custom_vault`), making it immediately usable in the Stickers panel.
+
+---
+
+## 7. Sovereign Sticker Ecosystem & Baba Integration
+
+### 7.1 Upstream Catalogue & Drawer Proxying
+`iyou_draw` communicates with `baba.iyou.me` (or configured `settings.BABA_BASE_URL`):
+- `GET /canvas/api/stickers/baba/`: Proxies canonical default sticker pack with static fallback.
+- `GET /canvas/api/stickers/drawer/`: Queries the authenticated user's sovereign subscribed sticker collections via `baba.iyou.me/api/v1/users/<did>/drawer/`.
+
+### 7.2 Studio Sticker Picker Sub-Tabs (`#baba-panel`)
+- **⭐ Essentials**: The canonical default starter sticker set.
+- **📥 My Drawer**: The authenticated user's subscribed sticker packs from `iyou_baba`.
+- **Vault**: User's locally forged or uploaded custom stickers stored in client IndexedDB.
+
+### 7.3 IndexedDB Vault Fallback (`babaVault`)
+`babaVault` in [`static/js/canvas_engine.js`](file:///Users/macuser/CODE_BASE/iyou_draw/static/js/canvas_engine.js) manages `iyou_draw_stickers` (object store `baba_custom_vault`), guaranteeing offline sticker creation, retrieval, and deletion even when Blossom CDN or upstream servers are unreachable.
+
+---
+
+## 8. Media & Export Pipeline
+
+### 8.1 Isolated 1:1 Animated WebM Export (`exportAnimatedLoop`)
 To eliminate viewport scale distortions (where a live 70% zoom view previously stamped onto an un-cleared canvas), the export engine uses an isolated offscreen canvas:
-
 1. Allocates an offscreen recording canvas `recCanvas` matching the exact logical dimensions of the project (`canvasW` × `canvasH`, e.g. 1080×1920).
 2. Captures stream at 30 FPS: `recCanvas.captureStream(30)`.
 3. Detaches and hides transformer controls (`transformer.detach()`, `transformer.visible(false)`).
@@ -139,23 +247,29 @@ To eliminate viewport scale distortions (where a live 70% zoom view previously s
    var layerCanvas = stage.getLayers()[0].getCanvas()._canvas;
    recCtx.drawImage(layerCanvas, 0, 0, canvasW, canvasH);
    ```
-6. Upon recording completion or error, `cleanup()` restores original stage scale, position, dimensions, reattaches transformers, and re-renders.
+6. Dynamic durations supported: `auto`, `4s`, `10s`, `15s`, `30s`, and up to `60s` with memory safety limits.
+7. Upon recording completion or error, `cleanup()` restores original stage scale, position, dimensions, reattaches transformers, and re-renders.
 
-### 5.2 Server-Side Project Previews
+### 8.2 Mobile Web Share API Integration (`dispatchExportFile`)
+In `exportPng()`, `exportAnimatedLoop()`, and sticker forge download, the export dispatcher checks `navigator.canShare({ files: [file] })`:
+- On supported mobile browsers (iOS Safari, Android Chrome), presents the native OS share sheet ("Save Image", "Save to Camera Roll", AirDrop, messaging).
+- Automatically falls back to standard anchor download (`triggerNativeDownload`) on desktop.
+
+### 8.3 Server-Side Project Previews
 - **Endpoint**: [`/canvas/api/projects/<pk>/preview.png`](file:///Users/macuser/CODE_BASE/iyou_draw/apps/canvas/urls.py#L12)
-- **View**: `project_preview_image` in [`apps/canvas/views.py`](file:///Users/macuser/CODE_BASE/iyou_draw/apps/canvas/views.py#L95) decodes the base64 thumbnail stored on `CanvasProject.thumbnail` and serves raw `image/png` or `image/jpeg` with `Cache-Control: public, max-age=86400`.
+- **View**: `project_preview_image` in [`apps/canvas/views.py`](file:///Users/macuser/CODE_BASE/iyou_draw/apps/canvas/views.py) decodes base64 thumbnails stored on `CanvasProject.thumbnail` and serves raw `image/png` or `image/jpeg` with `Cache-Control: public, max-age=86400`.
 - **Card Previews**: [`templates/core/home.html`](file:///Users/macuser/CODE_BASE/iyou_draw/templates/core/home.html) renders responsive cards (`aspect-[4/3]`) loading artwork previews with lazy loading and fallback placeholders.
 
 ---
 
-## 6. Static Asset Compilation (Ecosystem Rule 7)
+## 9. Static Asset Compilation (Ecosystem Rule 7)
 
 `iyou_draw` strictly complies with **Sovereign Ecosystem Rule 7 (Elimination of Runtime CSS Compilers)**. Runtime compiler scripts like `https://cdn.tailwindcss.com` are completely barred.
 
-### 6.1 Asset Pipeline Configuration
+### 9.1 Asset Pipeline Configuration
 - **Source**: [`static/css/input.css`](file:///Users/macuser/CODE_BASE/iyou_draw/static/css/input.css) contains `@tailwind base; @tailwind components; @tailwind utilities;`.
 - **Tailwind Config**: [`tailwind.config.js`](file:///Users/macuser/CODE_BASE/iyou_draw/tailwind.config.js) configured with `darkMode: 'class'`, content scanning across templates, JS, and Python views, and the ecosystem fuchsia palette.
-- **Compiled Target**: Minified standalone stylesheet [`static/css/output.css`](file:///Users/macuser/CODE_BASE/iyou_draw/static/css/output.css) (33KB).
+- **Compiled Target**: Minified standalone stylesheet [`static/css/output.css`](file:///Users/macuser/CODE_BASE/iyou_draw/static/css/output.css).
 - **Build Scripts** ([`package.json`](file:///Users/macuser/CODE_BASE/iyou_draw/package.json)):
   ```bash
   # Compile static output
@@ -167,7 +281,7 @@ To eliminate viewport scale distortions (where a live 70% zoom view previously s
   npm run watch:css
   ```
 
-### 6.2 Mobile Form Field Auto-Zoom Prevention
+### 9.2 Mobile Form Field Auto-Zoom Prevention
 iOS Safari automatically zooms into the document when any form input has a computed `font-size < 16px`. In [`static/css/studio.css`](file:///Users/macuser/CODE_BASE/iyou_draw/static/css/studio.css):
 ```css
 .studio input,
@@ -186,7 +300,7 @@ All studio templates lock viewport scale:
 
 ---
 
-## 7. URL Routing & API Contracts
+## 10. URL Routing & API Contracts
 
 | Method | Path Pattern | Name | Handler View | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
@@ -197,13 +311,14 @@ All studio templates lock viewport scale:
 | `GET` | `/canvas/api/projects/<pk>/` | `canvas:project_detail`| `canvas.views.project_detail` | Project manifest JSON payload |
 | `GET` | `/canvas/api/projects/<pk>/preview.png` | `canvas:project_preview` | `canvas.views.project_preview_image` | Binary image preview thumbnail |
 | `GET` | `/canvas/api/stickers/baba/` | `canvas:stickers_catalog` | `canvas.views.stickers_catalog` | Starter stickers catalog manifest |
+| `GET` | `/canvas/api/stickers/drawer/` | `canvas:stickers_drawer` | `canvas.views.stickers_drawer` | Authenticated user's Baba drawer packs |
 | `GET` | `/oidc/authenticate/` | `oidc_authentication_init` | `apps.core.auth_pkce.oidc_init` | PKCE authentication challenge initiator |
 | `GET` | `/oidc/callback/` | `oidc_authentication_callback` | `apps.core.auth_pkce.oidc_callback` | Authorization code verifier exchange |
 | `GET/POST` | `/oidc/logout/` | `oidc_logout` | `apps.core.auth_pkce.oidc_logout` | Session teardown & home redirection |
 
 ---
 
-## 8. Verification & Test Suite
+## 11. Verification & Test Suite
 
 Run system checks and the full automated test suite using `uv`:
 
@@ -211,9 +326,15 @@ Run system checks and the full automated test suite using `uv`:
 # 1. Verify Django configuration and model checks (0 issues)
 uv run python manage.py check
 
-# 2. Run all unit tests (42 tests, green)
+# 2. Run Django test suite (77 tests, green)
 uv run python manage.py test
 
-# 3. Verify static CSS compilation (zero runtime CDN)
+# 3. Run Pytest unit and integration test suite (62 tests, green)
+PYTHONPATH=apps DJANGO_SETTINGS_MODULE=config.settings uv run pytest apps/canvas/tests/
+
+# 4. Verify static CSS compilation (zero runtime CDN)
 npm run build:css
+
+# 5. Verify JavaScript syntax
+node --check static/js/canvas_engine.js
 ```
