@@ -31,7 +31,15 @@ class StudioViewTests(TestCase):
         self.assertContains(response, 'id="btn-zorder-down"')
         self.assertContains(response, 'id="btn-node-lock-ratio"')
         self.assertContains(response, 'id="lock-ratio-icon"')
+        self.assertContains(response, 'id="btn-node-merge"')
+        self.assertContains(response, 'id="btn-node-bake-sticker"')
         self.assertContains(response, 'id="btn-node-delete"')
+        self.assertContains(response, 'id="sticker-forge-modal"')
+        self.assertContains(response, 'id="btn-close-forge-modal"')
+        self.assertContains(response, 'id="forge-preview-img"')
+        self.assertContains(response, 'id="forge-sticker-name"')
+        self.assertContains(response, 'id="btn-forge-download"')
+        self.assertContains(response, 'id="btn-forge-vault"')
 
     def test_studio_passes_manifest_to_context(self):
         project = CanvasProject.objects.create(

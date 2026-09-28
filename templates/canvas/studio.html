@@ -138,7 +138,7 @@
         </div>
         <div class="drop-hint" id="drop-hint">Drop an image or GIF anywhere</div>
 
-        <!-- Contextual Selection Action Pill [ ▲ ] [ ▼ ] [ 🔒 ] [ ✕ ] -->
+        <!-- Contextual Selection Action Pill [ ▲ ] [ ▼ ] [ 🔒 ] [ ⤓ ] [ ⭐ ] [ ✕ ] -->
         <div id="selection-zorder-chips" class="hidden fixed z-50 flex items-center gap-1 p-1 rounded-full bg-slate-900/90 backdrop-blur-md border border-white/20 shadow-2xl pointer-events-auto transition-all duration-150">
           <button type="button" id="btn-zorder-up" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition disabled:opacity-40 disabled:pointer-events-none" title="Bring Forward">
             ▲
@@ -149,6 +149,12 @@
           <span class="w-[1px] h-3 bg-white/20"></span>
           <button type="button" id="btn-node-lock-ratio" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition" title="Toggle Aspect Ratio Lock">
             <span id="lock-ratio-icon">🔒</span>
+          </button>
+          <button type="button" id="btn-node-merge" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition disabled:opacity-40 disabled:pointer-events-none" title="Merge Down">
+            ⤓
+          </button>
+          <button type="button" id="btn-node-bake-sticker" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-amber-400 hover:text-amber-200 hover:bg-amber-400/10 active:scale-90 transition disabled:opacity-40 disabled:pointer-events-none" title="Bake into Baba Sticker">
+            ⭐
           </button>
           <span class="w-[1px] h-3 bg-white/20"></span>
           <button type="button" id="btn-node-delete" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-rose-400 hover:text-rose-200 hover:bg-rose-500/20 active:scale-90 transition" title="Delete Layer">
@@ -300,6 +306,42 @@
             <span class="tile-title">Floating Video Layer</span>
             <span class="tile-desc">Drag, resize, and reorder like a sticker or GIF</span>
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sticker Forge Modal: Bake to Baba Sticker -->
+    <div id="sticker-forge-modal" class="modal-scrim" hidden>
+      <div class="modal-card modal-card-narrow">
+        <div class="modal-header">
+          <div class="flex items-center gap-2">
+            <span class="text-amber-400 text-lg">⭐</span>
+            <h3>Bake to Baba Sticker</h3>
+          </div>
+          <button type="button" class="close-btn" id="btn-close-forge-modal" title="Close dialog">✕</button>
+        </div>
+        <div class="p-4 space-y-4">
+          <div class="sticker-forge-preview-wrap rounded-xl overflow-hidden border border-slate-700/60 bg-slate-900/60 flex items-center justify-center p-6 min-h-[200px]">
+            <img id="forge-preview-img" class="max-h-48 max-w-full object-contain drop-shadow-md" alt="Sticker Preview" />
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-400 font-mono">
+            <span id="forge-preview-dims">0 × 0 px</span>
+            <span class="text-emerald-400">Transparent PNG</span>
+          </div>
+          <div class="space-y-1.5">
+            <label for="forge-sticker-name" class="block text-xs font-semibold text-slate-300">Sticker Title</label>
+            <input type="text" id="forge-sticker-name" class="w-full px-3 py-2 text-sm bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400" placeholder="My Custom Sticker" value="My Custom Sticker" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+            <button type="button" id="btn-forge-download" class="w-full py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-semibold border border-slate-600 transition flex items-center justify-center gap-2 active:scale-95">
+              <span>💾</span>
+              <span>Save to Device</span>
+            </button>
+            <button type="button" id="btn-forge-vault" class="w-full py-2.5 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-sm font-bold shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2 active:scale-95">
+              <span>⭐</span>
+              <span>Send to Baba Vault</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

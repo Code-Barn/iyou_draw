@@ -231,8 +231,20 @@
   var btnZOrderDown = document.getElementById("btn-zorder-down");
   var btnNodeLockRatio = document.getElementById("btn-node-lock-ratio");
   var lockRatioIcon = document.getElementById("lock-ratio-icon");
+  var btnNodeMerge = document.getElementById("btn-node-merge");
+  var btnNodeBakeSticker = document.getElementById("btn-node-bake-sticker");
   var btnNodeDelete = document.getElementById("btn-node-delete");
   var zOrderRafId = null;
+
+  // Sticker Forge Modal
+  var stickerForgeModal = document.getElementById("sticker-forge-modal");
+  var btnCloseForgeModal = document.getElementById("btn-close-forge-modal");
+  var forgePreviewImg = document.getElementById("forge-preview-img");
+  var forgePreviewDims = document.getElementById("forge-preview-dims");
+  var forgeStickerName = document.getElementById("forge-sticker-name");
+  var btnForgeDownload = document.getElementById("btn-forge-download");
+  var btnForgeVault = document.getElementById("btn-forge-vault");
+  var currentForgeData = null;
 
   // Video import mode prompt + animated export duration
   var videoModeModal = document.getElementById("video-mode-modal");
@@ -650,6 +662,254 @@
     renderLayers();
   }
 
+  function mergeDown(topLayerId) {
+    topLayerId = topLayerId || selectedId;
+    if (!topLayerId) return null;
+    var topIdx = layers.findIndex(function (e) { return e.id === topLayerId; });
+    if (topIdx < 0 || topIdx >= layers.length - 1) {
+      showExportBadge("No layer below to merge with", true);
+      setTimeout(hideExportBadge, 3000);
+      return null;
+    }
+    var topEntry = layers[topIdx];
+    var lowerEntry = layers[topIdx + 1];
+
+    if (topEntry.locked || lowerEntry.locked || topEntry.isBackground || lowerEntry.isBackground) {
+      showExportBadge("Cannot merge background or locked layers", true);
+      setTimeout(hideExportBadge, 3000);
+      return null;
+    }
+
+    var topNode = topEntry.node;
+    var lowerNode = lowerEntry.node;
+
+    deselect(true);
+
+    var savedScale = stage.scale();
+    var savedPos = stage.position();
+    var savedW = stage.width();
+    var savedH = stage.height();
+    var prevTransVis = transformer ? transformer.visible() : false;
+
+    var minX, minY, maxX, maxY, width, height, dataUrl, snapCanvas;
+
+    try {
+      if (transformer) transformer.visible(false);
+      stage.scale({ x: 1, y: 1 });
+      stage.position({ x: 0, y: 0 });
+      stage.width(canvasW);
+      stage.height(canvasH);
+
+      var topBox = topNode.getClientRect({ relativeTo: stage, skipTransform: false });
+      var lowerBox = lowerNode.getClientRect({ relativeTo: stage, skipTransform: false });
+
+      minX = Math.floor(Math.min(topBox.x, lowerBox.x));
+      minY = Math.floor(Math.min(topBox.y, lowerBox.y));
+      maxX = Math.ceil(Math.max(topBox.x + topBox.width, lowerBox.x + lowerBox.width));
+      maxY = Math.ceil(Math.max(topBox.y + topBox.height, lowerBox.y + lowerBox.height));
+      width = Math.max(1, maxX - minX);
+      height = Math.max(1, maxY - minY);
+
+      var visibilityMap = new Map();
+      layers.forEach(function (e) {
+        visibilityMap.set(e, e.node.visible());
+        if (e !== topEntry && e !== lowerEntry) {
+          e.node.visible(false);
+        } else {
+          e.node.visible(true);
+        }
+      });
+      var bgVis = backgroundNode ? backgroundNode.visible() : false;
+      if (backgroundNode) backgroundNode.visible(false);
+
+      snapCanvas = layer.toCanvas({
+        pixelRatio: 1,
+        x: minX,
+        y: minY,
+        width: width,
+        height: height,
+      });
+
+      var mergeCanvas = document.createElement("canvas");
+      mergeCanvas.width = Math.ceil(width);
+      mergeCanvas.height = Math.ceil(height);
+      var ctx = mergeCanvas.getContext("2d");
+      ctx.drawImage(snapCanvas, 0, 0);
+
+      dataUrl = mergeCanvas.toDataURL("image/png");
+
+      layers.forEach(function (e) {
+        if (visibilityMap.has(e)) e.node.visible(visibilityMap.get(e));
+      });
+      if (backgroundNode) backgroundNode.visible(bgVis);
+    } finally {
+      if (transformer) transformer.visible(prevTransVis);
+      stage.scale(savedScale);
+      stage.position(savedPos);
+      stage.width(savedW);
+      stage.height(savedH);
+      layer.batchDraw();
+    }
+
+    [topEntry, lowerEntry].forEach(function (e) {
+      if (gifs.has(e.id)) gifs.delete(e.id);
+      if (videos.has(e.id)) {
+        var v = videos.get(e.id);
+        if (v && v.video) {
+          v.video.pause();
+          v.video.removeAttribute("src");
+          v.video.load();
+        }
+        videos.delete(e.id);
+      }
+      e.node.destroy();
+      layerMap.delete(e.id);
+    });
+
+    var img = new Image();
+    var mergedId = uid();
+    var mergedNode = new Konva.Image({
+      image: snapCanvas,
+      x: minX,
+      y: minY,
+      width: width,
+      height: height,
+      draggable: true,
+    });
+    img.onload = function () {
+      mergedNode.image(img);
+      layer.batchDraw();
+    };
+    img.src = dataUrl;
+
+    layer.add(mergedNode);
+    mergedNode.id(mergedId);
+
+    var mergedName = "Merged " + (lowerEntry.name || "Layer");
+    var mergedEntry = {
+      id: mergedId,
+      type: "image",
+      name: mergedName,
+      visible: true,
+      locked: false,
+      lockAspectRatio: true,
+      node: mergedNode,
+      mime: "image/png",
+      src: dataUrl,
+      naturalW: width,
+      naturalH: height,
+    };
+    layerMap.set(mergedId, mergedEntry);
+    wireHistoryEvents(mergedNode);
+
+    layers.splice(topIdx, 2, mergedEntry);
+
+    reapplyZOrder();
+    renderLayers();
+    selectNode(mergedId);
+    layer.batchDraw();
+    pushHistory();
+    return mergedEntry;
+  }
+
+  function bakeToSticker(nodeId) {
+    nodeId = nodeId || selectedId;
+    if (!nodeId) return null;
+    var entry = layerMap.get(nodeId);
+    if (!entry) return null;
+
+    var targetNode = entry.node;
+    var prevSelected = selectedId;
+    deselect(true);
+
+    var savedScale = stage.scale();
+    var savedPos = stage.position();
+    var savedW = stage.width();
+    var savedH = stage.height();
+    var prevTransVis = transformer ? transformer.visible() : false;
+
+    var cropX, cropY, cropW, cropH, dataUrl, snapCanvas;
+
+    try {
+      if (transformer) transformer.visible(false);
+      stage.scale({ x: 1, y: 1 });
+      stage.position({ x: 0, y: 0 });
+      stage.width(canvasW);
+      stage.height(canvasH);
+
+      var box = targetNode.getClientRect({ relativeTo: stage, skipTransform: false });
+      var pad = 8;
+      cropX = Math.max(0, Math.floor(box.x - pad));
+      cropY = Math.max(0, Math.floor(box.y - pad));
+      cropW = Math.min(canvasW - cropX, Math.ceil(box.width + pad * 2));
+      cropH = Math.min(canvasH - cropY, Math.ceil(box.height + pad * 2));
+      if (cropW < 4) cropW = 4;
+      if (cropH < 4) cropH = 4;
+
+      var visibilityMap = new Map();
+      layers.forEach(function (e) {
+        visibilityMap.set(e, e.node.visible());
+        if (e !== entry) e.node.visible(false);
+        else e.node.visible(true);
+      });
+      var bgVis = backgroundNode ? backgroundNode.visible() : false;
+      if (backgroundNode) backgroundNode.visible(false);
+
+      snapCanvas = layer.toCanvas({
+        pixelRatio: 1,
+        x: cropX,
+        y: cropY,
+        width: cropW,
+        height: cropH,
+      });
+
+      var forgeCanvas = document.createElement("canvas");
+      forgeCanvas.width = cropW;
+      forgeCanvas.height = cropH;
+      var ctx = forgeCanvas.getContext("2d");
+      ctx.drawImage(snapCanvas, 0, 0);
+
+      dataUrl = forgeCanvas.toDataURL("image/png");
+
+      layers.forEach(function (e) {
+        if (visibilityMap.has(e)) e.node.visible(visibilityMap.get(e));
+      });
+      if (backgroundNode) backgroundNode.visible(bgVis);
+    } finally {
+      if (transformer) transformer.visible(prevTransVis);
+      stage.scale(savedScale);
+      stage.position(savedPos);
+      stage.width(savedW);
+      stage.height(savedH);
+      if (prevSelected) selectNode(prevSelected);
+      layer.batchDraw();
+    }
+
+    var defaultName = entry.name ? (entry.name + " Sticker") : "My Custom Sticker";
+    currentForgeData = {
+      dataUrl: dataUrl,
+      width: cropW,
+      height: cropH,
+      blob: dataUrlToBlob(dataUrl),
+      name: defaultName,
+    };
+
+    openStickerForgeModal(currentForgeData);
+    return currentForgeData;
+  }
+
+  function openStickerForgeModal(data) {
+    if (!stickerForgeModal) return;
+    if (forgePreviewImg) forgePreviewImg.src = data.dataUrl;
+    if (forgePreviewDims) forgePreviewDims.textContent = data.width + " × " + data.height + " px";
+    if (forgeStickerName) forgeStickerName.value = data.name || "My Custom Sticker";
+    stickerForgeModal.hidden = false;
+  }
+
+  function closeStickerForgeModal() {
+    if (stickerForgeModal) stickerForgeModal.hidden = true;
+  }
+
   function layerBtn(label, title, onClick, danger) {
     var b = document.createElement("button");
     b.className = "layer-btn" + (danger ? " danger" : "");
@@ -695,6 +955,18 @@
       controls.className = "layer-controls";
       controls.appendChild(layerBtn("↑", "Move up", function () { moveLayer(entry.id, -1); }));
       controls.appendChild(layerBtn("↓", "Move down", function () { moveLayer(entry.id, 1); }));
+      var layerIdx = layers.findIndex(function (l) { return l.id === entry.id; });
+      var canMerge = layerIdx >= 0 && layerIdx < layers.length - 1 && !entry.locked && !entry.isBackground && !layers[layerIdx + 1].locked && !layers[layerIdx + 1].isBackground;
+      if (canMerge) {
+        controls.appendChild(layerBtn("⤓", "Merge Down", function () {
+          mergeDown(entry.id);
+        }));
+      }
+      if (!entry.isBackground) {
+        controls.appendChild(layerBtn("⭐", "Bake to Sticker", function () {
+          bakeToSticker(entry.id);
+        }));
+      }
       controls.appendChild(layerBtn(entry.locked ? "🔒" : "🔓", entry.locked ? "Unlock" : "Lock", function () {
         setEntryLocked(entry.id, !entry.locked);
       }));
@@ -3416,7 +3688,7 @@
       Object.assign(a, baseAttrs(node, base));
       var img = node.image();
       a.src = entry.bucket && entry.bucketSrc ? entry.bucketSrc
-        : (entry.blossom && entry.blossom.url ? entry.blossom.url : (img && img.src ? img.src : null));
+        : (entry.blossom && entry.blossom.url ? entry.blossom.url : (entry.src || (img && img.src ? img.src : null)));
       a.mime = entry.mime || null;
       a.sha256 = entry.blossom ? entry.blossom.sha256 : null;
       a.naturalW = entry.naturalW || null;
@@ -4430,6 +4702,8 @@
   window.__copySelectedNode = copySelectedNode;
   window.__pasteClipboard = pasteClipboard;
   window.__duplicateSelectedNode = duplicateSelectedNode;
+  window.__mergeDown = mergeDown;
+  window.__bakeToSticker = bakeToSticker;
 
   function loadProject() {
     var el = document.getElementById("project-manifest");
@@ -5679,6 +5953,15 @@
     if (btnZOrderDown) {
       btnZOrderDown.disabled = !hasSelection || idx >= layers.length - 1;
     }
+    var canMerge = hasSelection && idx < layers.length - 1 && !layers[idx].locked && !layers[idx].isBackground && !layers[idx + 1].locked && !layers[idx + 1].isBackground;
+    var mergeBtn = btnNodeMerge || document.getElementById("btn-node-merge");
+    if (mergeBtn) {
+      mergeBtn.disabled = !canMerge;
+    }
+    var bakeBtn = btnNodeBakeSticker || document.getElementById("btn-node-bake-sticker");
+    if (bakeBtn) {
+      bakeBtn.disabled = !hasSelection;
+    }
     var entry = selectedId ? layerMap.get(selectedId) : null;
     var lockBtn = btnNodeLockRatio || document.getElementById("btn-node-lock-ratio");
     var lockIcon = lockRatioIcon || document.getElementById("lock-ratio-icon");
@@ -5814,6 +6097,69 @@
       selectNode(entry.id);
       layer.batchDraw();
       pushHistory();
+    });
+  }
+  if (btnNodeMerge) {
+    btnNodeMerge.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      mergeDown(selectedId);
+    });
+  }
+  if (btnNodeBakeSticker) {
+    btnNodeBakeSticker.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      bakeToSticker(selectedId);
+    });
+  }
+
+  // Sticker Forge Modal interactions
+  if (btnCloseForgeModal) {
+    btnCloseForgeModal.addEventListener("click", closeStickerForgeModal);
+  }
+  if (stickerForgeModal) {
+    stickerForgeModal.addEventListener("click", function (e) {
+      if (e.target === stickerForgeModal) closeStickerForgeModal();
+    });
+  }
+  if (btnForgeDownload) {
+    btnForgeDownload.addEventListener("click", function (e) {
+      e.preventDefault();
+      if (!currentForgeData) return;
+      var title = (forgeStickerName && forgeStickerName.value.trim()) || "baba_sticker";
+      var safeName = title.toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+      var fileName = "baba_sticker_" + safeName + "_" + Date.now() + ".png";
+      dispatchExportFile(currentForgeData.blob, fileName, "image/png");
+      showExportBadge("Sticker downloaded!");
+      setTimeout(hideExportBadge, 3000);
+    });
+  }
+  if (btnForgeVault) {
+    btnForgeVault.addEventListener("click", function (e) {
+      e.preventDefault();
+      if (!currentForgeData) return;
+      var title = (forgeStickerName && forgeStickerName.value.trim()) || "My Custom Sticker";
+      var item = {
+        id: "custom_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6),
+        name: title,
+        dataUrl: currentForgeData.dataUrl,
+        width: currentForgeData.width,
+        height: currentForgeData.height,
+        mime: "image/png",
+        isAnimated: false,
+        createdAt: Date.now()
+      };
+      babaVault.put(item).then(function () {
+        loadBabaVault();
+        showExportBadge("Sticker saved to Baba Vault!");
+        setTimeout(hideExportBadge, 3000);
+        closeStickerForgeModal();
+      }).catch(function (err) {
+        console.error("Failed to save to Baba vault:", err);
+        showExportBadge("Failed to save to vault", true);
+        setTimeout(hideExportBadge, 3000);
+      });
     });
   }
   if (btnNodeDelete) {
