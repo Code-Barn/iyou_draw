@@ -39,7 +39,7 @@
           Multi-layer collage &amp; animated composition studio. Craft, layer, and export sovereign visual art.
         </p>
         <div class="flex items-center justify-center gap-4">
-          <a class="px-6 py-3 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-medium text-sm shadow-md hover:shadow-fuchsia-500/25 transition-all inline-flex items-center gap-2" href="{% url 'canvas:studio' %}">
+          <a class="px-6 py-3 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-medium text-sm shadow-md hover:shadow-fuchsia-500/25 transition-all inline-flex items-center gap-2" href="{% url 'canvas:studio' %}?new=true">
             <span>🎨</span>
             <span>New Collage</span>
           </a>
@@ -95,7 +95,7 @@
             <span class="text-3xl mb-3 block">🖼️</span>
             <p class="font-medium text-sm text-slate-600 dark:text-slate-400 mb-1">No projects yet</p>
             <p class="text-xs text-slate-400 dark:text-slate-500 mb-4">Start your first multi-layer collage or sticker art.</p>
-            <a href="{% url 'canvas:studio' %}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-xs font-medium transition shadow-sm">
+            <a href="{% url 'canvas:studio' %}?new=true" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-xs font-medium transition shadow-sm">
               Create Artwork
             </a>
           </div>

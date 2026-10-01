@@ -282,8 +282,25 @@
       if (newBox.width < 8 || newBox.height < 8) return oldBox;
       return newBox;
     },
-  });
   layer.add(transformer);
+
+  transformer.on("transformend", function () {
+    var entry = selectedId && layerMap.get(selectedId);
+    if (entry && entry.type === "text") {
+      var selectedNode = entryText(entry);
+      var scaleX = selectedNode.scaleX();
+      var currentSize = selectedNode.fontSize() || 64;
+      var newSize = Math.max(8, Math.round(currentSize * scaleX));
+      selectedNode.fontSize(newSize);
+      selectedNode.scaleX(1);
+      selectedNode.scaleY(1);
+      if (entry.node && entry.node.pillRect) {
+        layoutPill(entry.node);
+      }
+      showTextToolbar(entry);
+      layer.batchDraw();
+    }
+  });
 
   var uidCounter = 1;
   var layerMap = new Map();
@@ -508,6 +525,8 @@
     } else {
       layers.unshift(entry);
       node.moveToTop();
+    if (typeof node.draggable === "function") {
+      node.draggable(false);
     }
     transformer.moveToTop();
     wireHistoryEvents(node);
@@ -1026,8 +1045,23 @@
         lockBtn.title = "Freeform Stretch (Active)";
       }
     }
-    showTextToolbar(entry);
-    showShapeToolbar(entry);
+    layers.forEach(function (e) {
+      if (e.node && typeof e.node.draggable === "function") {
+        e.node.draggable(e.id === id && !e.locked);
+      }
+    });
+    if (entry.type === "text") {
+      showTextToolbar(entry);
+      hideShapeToolbar();
+      if (brushToolbar) brushToolbar.hidden = true;
+    } else if (entry.type === "shape") {
+      showShapeToolbar(entry);
+      hideTextToolbar();
+      if (brushToolbar) brushToolbar.hidden = true;
+    } else {
+      hideTextToolbar();
+      hideShapeToolbar();
+    }
     showEffectsToolbar(entry);
     showVideoToolbar(entry);
     syncColorFromSelection();
@@ -1045,6 +1079,11 @@
       selectedId = null;
       if (!skipRender) renderLayers();
     }
+    layers.forEach(function (e) {
+      if (e.node && typeof e.node.draggable === "function") {
+        e.node.draggable(false);
+      }
+    });
     hideZOrderChips();
     hideTextToolbar();
     hideShapeToolbar();
@@ -1956,12 +1995,29 @@
   function updateContextualShelf() {
     if (!contextualShelf) return;
 
-    var isBrushTool = (tool === "brush" || tool === "eraser" || tool === "bucket");
+    var selectedEntry = selectedId ? layerMap.get(selectedId) : null;
+    var isBrushTool = (tool === "brush" || tool === "eraser" || tool === "bucket") && !selectedEntry;
     if (brushToolbar) {
       brushToolbar.hidden = !isBrushTool;
     }
     if (qpAdjustRow) {
       qpAdjustRow.hidden = tool === "bucket";
+    }
+
+    if (selectedEntry) {
+      if (selectedEntry.type === "text") {
+        if (textToolbar) textToolbar.hidden = false;
+        if (shapeToolbar) shapeToolbar.hidden = true;
+      } else if (selectedEntry.type === "shape") {
+        if (shapeToolbar) shapeToolbar.hidden = false;
+        if (textToolbar) textToolbar.hidden = true;
+      } else {
+        if (textToolbar) textToolbar.hidden = true;
+        if (shapeToolbar) shapeToolbar.hidden = true;
+      }
+    } else {
+      if (textToolbar) textToolbar.hidden = true;
+      if (shapeToolbar) shapeToolbar.hidden = true;
     }
 
     var hasText = textToolbar && !textToolbar.hidden;
@@ -2488,10 +2544,13 @@
     var tabEssentials = document.getElementById("baba-tab-essentials");
     var tabVolumes = document.getElementById("baba-tab-volumes");
     var tabDrawer = document.getElementById("baba-tab-drawer");
+    var tabVault = document.getElementById("baba-tab-vault");
     var catTab = document.getElementById("baba-catalog-tab");
     var essentialsCont = document.getElementById("baba-essentials-container");
     var volumesCont = document.getElementById("baba-volumes-container");
     var drawerCont = document.getElementById("baba-drawer-container");
+    var vaultTab = document.getElementById("baba-vault-tab");
+    var vaultGrid = document.getElementById("baba-vault-grid");
 
     var setVisible = function (el, visible) {
       if (!el) return;
@@ -2507,29 +2566,47 @@
       if (tabEssentials) tabEssentials.className = BABA_TAB_ACTIVE;
       if (tabVolumes) tabVolumes.className = BABA_TAB_INACTIVE;
       if (tabDrawer) tabDrawer.className = BABA_TAB_INACTIVE;
+      if (tabVault) tabVault.className = BABA_TAB_INACTIVE;
       setVisible(catTab, true);
       setVisible(essentialsCont, true);
       setVisible(volumesCont, false);
       setVisible(drawerCont, false);
+      setVisible(vaultTab, false);
       loadBabaCatalog();
     } else if (tab === "volumes") {
       if (tabVolumes) tabVolumes.className = BABA_TAB_ACTIVE;
       if (tabEssentials) tabEssentials.className = BABA_TAB_INACTIVE;
       if (tabDrawer) tabDrawer.className = BABA_TAB_INACTIVE;
+      if (tabVault) tabVault.className = BABA_TAB_INACTIVE;
       setVisible(catTab, false);
       setVisible(essentialsCont, false);
       setVisible(volumesCont, true);
       setVisible(drawerCont, false);
+      setVisible(vaultTab, false);
       loadOfficialVolumes();
     } else if (tab === "drawer") {
       if (tabDrawer) tabDrawer.className = BABA_TAB_ACTIVE;
       if (tabEssentials) tabEssentials.className = BABA_TAB_INACTIVE;
       if (tabVolumes) tabVolumes.className = BABA_TAB_INACTIVE;
+      if (tabVault) tabVault.className = BABA_TAB_INACTIVE;
       setVisible(catTab, false);
       setVisible(essentialsCont, false);
       setVisible(volumesCont, false);
       setVisible(drawerCont, true);
+      setVisible(vaultTab, false);
       loadSubscribedDrawer();
+    } else if (tab === "vault") {
+      if (tabVault) tabVault.className = BABA_TAB_ACTIVE;
+      if (tabEssentials) tabEssentials.className = BABA_TAB_INACTIVE;
+      if (tabVolumes) tabVolumes.className = BABA_TAB_INACTIVE;
+      if (tabDrawer) tabDrawer.className = BABA_TAB_INACTIVE;
+      setVisible(catTab, false);
+      setVisible(essentialsCont, false);
+      setVisible(volumesCont, false);
+      setVisible(drawerCont, false);
+      setVisible(vaultTab, true);
+      setVisible(vaultGrid, true);
+      loadBabaVault();
     }
   }
 
@@ -4910,6 +4987,24 @@
     if (isSpaceDown || (e.evt && e.evt.button === 1) || touchState.active) {
       return;
     }
+    if (tool === "select") {
+      var rawPos = stage.getPointerPosition();
+      var shape = rawPos ? stage.getIntersection(rawPos) : null;
+      if (shape && shape !== transformer && (!shape.getParent || shape.getParent() !== transformer)) {
+        var id = nodeIdFor(shape);
+        if (id) {
+          var targetEntry = layerMap.get(id);
+          if (targetEntry && !targetEntry.locked) {
+            if (selectedId !== id) {
+              selectNode(id);
+            }
+            if (targetEntry.node && typeof targetEntry.node.draggable === "function") {
+              targetEntry.node.draggable(true);
+            }
+          }
+        }
+      }
+    }
     if (tool === "brush" || tool === "eraser") {
       if (tool === "brush" && selectedId) {
         var rawPos = stage.getPointerPosition();
@@ -5026,16 +5121,38 @@
     }
   });
 
+  function touchDistance(t0, t1) {
+    return Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+  }
+  function touchMidpoint(t0, t1) {
+    return { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
+  }
+
   // Mobile / Touch 2-Finger Pan & Pinch-to-Zoom
   workspace.addEventListener("touchstart", function (e) {
-    if (e.touches.length === 2) {
+    if (e.touches.length >= 2) {
       touchState.active = true;
+      // Abort brush inking immediately
       cancelDraw();
-      var t0 = e.touches[0];
-      var t1 = e.touches[1];
-      touchState.dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-      touchState.midX = (t0.clientX + t1.clientX) / 2;
-      touchState.midY = (t0.clientY + t1.clientY) / 2;
+
+      // Abort active Konva node drag engine
+      if (window.Konva && Konva.DD && Konva.DD.isDragging) {
+        Konva.DD._endDragBefore(e);
+      }
+      // Abort transformer drag
+      if (transformer) {
+        transformer.stopDrag();
+      }
+
+      var dist = touchDistance(e.touches[0], e.touches[1]);
+      var mid = touchMidpoint(e.touches[0], e.touches[1]);
+      touchState.dist = dist;
+      touchState.center = mid;
+      touchState.midX = mid.x;
+      touchState.midY = mid.y;
+      touchState.stageX = stage.x();
+      touchState.stageY = stage.y();
+      touchState.scale = stage.scaleX();
       didPan = true;
       e.preventDefault();
     } else {
@@ -5044,13 +5161,14 @@
   }, { passive: false });
 
   workspace.addEventListener("touchmove", function (e) {
-    if (e.touches.length === 2) {
+    if (e.touches.length >= 2) {
       e.preventDefault();
       var t0 = e.touches[0];
       var t1 = e.touches[1];
-      var newDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-      var newMidX = (t0.clientX + t1.clientX) / 2;
-      var newMidY = (t0.clientY + t1.clientY) / 2;
+      var newDist = touchDistance(t0, t1);
+      var newMid = touchMidpoint(t0, t1);
+      var newMidX = newMid.x;
+      var newMidY = newMid.y;
 
       var dx = newMidX - touchState.midX;
       var dy = newMidY - touchState.midY;
@@ -5065,6 +5183,7 @@
       }
 
       touchState.dist = newDist;
+      touchState.center = newMid;
       touchState.midX = newMidX;
       touchState.midY = newMidY;
       didPan = true;
@@ -5554,6 +5673,7 @@
     var babaTabEssentials = document.getElementById("baba-tab-essentials");
     var babaTabVolumes = document.getElementById("baba-tab-volumes");
     var babaTabDrawer = document.getElementById("baba-tab-drawer");
+    var babaTabVault = document.getElementById("baba-tab-vault");
     if (babaTabEssentials) {
       babaTabEssentials.addEventListener("click", function () {
         switchBabaTab("essentials");
@@ -5567,6 +5687,11 @@
     if (babaTabDrawer) {
       babaTabDrawer.addEventListener("click", function () {
         switchBabaTab("drawer");
+      });
+    }
+    if (babaTabVault) {
+      babaTabVault.addEventListener("click", function () {
+        switchBabaTab("vault");
       });
     }
 
@@ -6007,7 +6132,7 @@
     var next = side === "left" ? "left" : "right";
     body.classList.toggle("dock-left", next === "left");
     body.classList.toggle("dock-right", next === "right");
-    if (dockSideIcon) dockSideIcon.textContent = next === "left" ? "⇢" : "⇠";
+    if (dockSideIcon) dockSideIcon.textContent = "⇄";
     if (btnDockSide) {
       btnDockSide.title = next === "left"
         ? "Dock Tools to Right Edge"
@@ -6144,7 +6269,7 @@
     var vh = window.innerHeight || document.documentElement.clientHeight;
     var hud = document.getElementById("story-mode-hud");
     var hudBox = hud && !hud.classList.contains("hidden") ? hud.getBoundingClientRect() : null;
-    var header = document.querySelector(".studio-header") || document.getElementById("studio-header");
+    var header = document.querySelector(".studio-header") || document.querySelector(".topbar") || document.getElementById("studio-header");
     var headerBox = header ? header.getBoundingClientRect() : null;
     var hudBottom = hudBox ? hudBox.bottom + 12 : (headerBox ? headerBox.bottom + 12 : 56);
     hudBottom = Math.max(hudBottom, 70);
@@ -6175,8 +6300,14 @@
       }
     }
 
-    var minX = halfW + 12;
-    var maxX = Math.max(minX, vw - halfW - 12);
+    var rail = document.getElementById("toolbar");
+    var railRect = (rail && window.getComputedStyle(rail).display !== "none" && !document.body.classList.contains("dock-collapsed")) ? rail.getBoundingClientRect() : null;
+    var isDockLeft = document.body.classList.contains("dock-left") || (railRect && railRect.left < vw / 2 && railRect.height > railRect.width);
+    var isDockRight = document.body.classList.contains("dock-right") || (railRect && railRect.right > vw / 2 && railRect.height > railRect.width);
+    var railW = railRect ? railRect.width + 12 : 64;
+    var minX = isDockLeft ? (railW + halfW + 6) : (halfW + 12);
+    var maxX = isDockRight ? (vw - railW - halfW - 6) : (vw - halfW - 12);
+    maxX = Math.max(minX, maxX);
     var minY = Math.min(hudBottom, Math.max(12, vh - chipH - 12));
     var maxY = Math.max(12, vh - chipH - 12);
 
@@ -6505,6 +6636,14 @@
   if (btnStoryRedo) {
     btnStoryRedo.addEventListener("click", function () { redo(); });
   }
+  var btnStorySave = document.getElementById("btn-story-save");
+  if (btnStorySave) {
+    btnStorySave.addEventListener("click", function () { saveProject(); });
+  }
+  var btnStoryExport = document.getElementById("btn-story-export");
+  if (btnStoryExport) {
+    btnStoryExport.addEventListener("click", function () { openExportModal(); });
+  }
 
   workspace.addEventListener("dragover", function (e) {
     e.preventDefault();
@@ -6567,6 +6706,10 @@
   setBrushStyle("standard");
   renderRecentColors();
   initBabaDrawerTab();
+  var urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.get("new") === "true") {
+    try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {}
+  }
   if (projectId) loadProject();
   else restoreAutosaveDraft();
   seedHistory();

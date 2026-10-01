@@ -71,14 +71,24 @@
   {% include "includes/_standard_header.html" %}
 
   <div class="studio pt-0">
-    <div id="story-mode-hud" class="hidden fixed top-3 left-3 right-3 z-50 flex items-center justify-between pointer-events-none">
-      <button type="button" id="btn-exit-story-mode" class="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/80 backdrop-blur-md border border-slate-700 text-white text-xs font-semibold shadow-lg hover:bg-slate-800 transition">
-        ✕ Exit Story
+    <div id="story-mode-hud" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 p-1 rounded-full bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-2xl pointer-events-auto">
+      <button type="button" id="btn-exit-story-mode" class="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/10 active:scale-95 transition" title="Exit Story Mode">
+        ✕ <span class="hidden xs:inline">Exit</span>
       </button>
-      <div class="pointer-events-auto flex items-center gap-1 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-full px-2 py-1 shadow-lg">
-        <button type="button" id="btn-story-undo" class="p-1 text-slate-300 hover:text-white text-xs" title="Undo">↩</button>
-        <button type="button" id="btn-story-redo" class="p-1 text-slate-300 hover:text-white text-xs" title="Redo">↪</button>
-      </div>
+      <span class="w-[1px] h-3.5 bg-slate-700"></span>
+      <button type="button" id="btn-story-undo" class="w-7 h-7 flex items-center justify-center rounded-full text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition text-xs" title="Undo (Cmd+Z)">
+        ↩
+      </button>
+      <button type="button" id="btn-story-redo" class="w-7 h-7 flex items-center justify-center rounded-full text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition text-xs" title="Redo (Cmd+Y)">
+        ↪
+      </button>
+      <span class="w-[1px] h-3.5 bg-slate-700"></span>
+      <button type="button" id="btn-story-save" class="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 active:scale-95 transition" title="Save Collage">
+        💾 <span class="hidden sm:inline">Save</span>
+      </button>
+      <button type="button" id="btn-story-export" class="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold text-fuchsia-400 hover:text-fuchsia-300 hover:bg-fuchsia-500/10 active:scale-95 transition" title="Export Image/Video">
+        ↗ <span class="hidden sm:inline">Export</span>
+      </button>
     </div>
 
     <header class="topbar">
@@ -187,8 +197,15 @@
         </button>
         <button type="button" 
                 id="baba-tab-drawer" 
-                class="baba-subtab px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white shrink-0">
+                class="baba-subtab px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white shrink-0"
+                data-baba-tab="drawer">
           📥 My Drawer
+        </button>
+        <button type="button" 
+                id="baba-tab-vault" 
+                class="baba-subtab px-2.5 py-1 text-xs font-mono font-medium rounded-lg transition-colors text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white shrink-0"
+                data-baba-tab="vault">
+          🔒 My Vault
         </button>
       </div>
 
@@ -536,9 +553,6 @@
     </div>
 
     <aside id="toolbar" class="bottom-tool-dock" role="toolbar" aria-label="Drawing Tools">
-      <button type="button" id="btn-dock-side" class="hidden story-only p-1 text-slate-400 hover:text-white transition" title="Dock Tools to Left Edge">
-        <span id="dock-side-icon">⇠</span>
-      </button>
       <button type="button" id="btn-dock-collapse" class="hidden story-only p-1 text-slate-400 hover:text-white transition" title="Minimize Toolbar">
         <span id="dock-collapse-icon">✕</span>
       </button>
@@ -589,6 +603,9 @@
         <span class="label">Video</span>
       </button>
       <input type="file" id="video-file-input" accept="video/*" hidden>
+      <button type="button" id="btn-dock-side" class="hidden story-only p-1 text-slate-400 hover:text-white transition" title="Dock Tools to Other Edge">
+        <span id="dock-side-icon">⇄</span>
+      </button>
     </aside>
 
     <!-- Minimized Story Mode tool rail bubble (docked against the active screen edge) -->

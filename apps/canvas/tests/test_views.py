@@ -189,6 +189,23 @@ class ProjectSaveTests(TestCase):
         )
         self.assertEqual(r2.status_code, 200)
 
+    def test_anonymous_save_records_session_and_renders_on_home(self):
+        # Anonymous client saves a project
+        response = self._post_json(self._payload(title="Anonymous Masterpiece"))
+        self.assertEqual(response.status_code, 200)
+        project_id = response.json()["project_id"]
+
+        project = CanvasProject.objects.get(pk=project_id)
+        self.assertIsNone(project.user)
+        self.assertTrue(project.session_key)
+        self.assertEqual(project.session_key, self.client.session.session_key)
+
+        # Home view with the same session queries and displays the project
+        home_res = self.client.get(reverse("core:home"))
+        self.assertEqual(home_res.status_code, 200)
+        self.assertContains(home_res, "Anonymous Masterpiece")
+
+
 
 class ProjectDetailTests(TestCase):
     def test_detail_returns_stored_manifest(self):
@@ -692,5 +709,6 @@ class ProjectPreviewTests(TestCase):
         self.assertContains(response, '<meta property="og:title" content="iyou_draw — Multi-Layer Canvas & Animation Studio">')
         self.assertContains(response, 'logo.png')
         self.assertContains(response, '<button type="button" id="btn-share-link"')
+
 
 

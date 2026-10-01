@@ -38,11 +38,23 @@ def project_save(request):
     project_id = payload.get("id")
     if project_id:
         project = get_object_or_404(CanvasProject, pk=project_id)
-        if request.user.is_authenticated and project.user is None:
-            project.user = request.user
+        if request.user.is_authenticated:
+            if project.user is None:
+                project.user = request.user
+        else:
+            if not project.session_key:
+                if not request.session.session_key:
+                    request.session.save()
+                project.session_key = request.session.session_key
     else:
         project = CanvasProject()
-        project.user = request.user if request.user.is_authenticated else None
+        if request.user.is_authenticated:
+            project.user = request.user
+        else:
+            if not request.session.session_key:
+                request.session.save()
+            project.session_key = request.session.session_key
+            project.user = None
 
     project.title = title
     project.width = width

@@ -12,6 +12,7 @@ class CanvasProject(models.Model):
         null=True,
         blank=True,
     )
+    session_key = models.CharField(max_length=64, blank=True, default="", db_index=True)
     title = models.CharField(max_length=200, default="Untitled Collage")
     width = models.PositiveIntegerField(default=1080)
     height = models.PositiveIntegerField(default=1920)
