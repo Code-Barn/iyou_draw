@@ -42,6 +42,15 @@
 - [x] **Layer Merging ("Merge Down") Engine**: 1:1 offscreen union raster flattening replacing adjacent layers with a unified `Konva.Image` node with full Undo/Redo.
 - [x] **"Bake to Baba Sticker" Forge Pipeline**: Isolated visual bounding-box extraction, transparent PNG generation, `#sticker-forge-modal`, and direct persistence to client IndexedDB `babaVault` (`baba_custom_vault`).
 
+### Stabilization & Mobile Parity Hardening
+- [x] **Centered Top HUD Capsule**: Unified floating capsule with Exit, Undo/Redo, direct Save, and Export triggers.
+- [x] **Multi-Touch Pinch-to-Zoom Stabilization**: Intercepted two-finger touches to halt `Konva.DD` dragging and selection-gated layer dragging.
+- [x] **Contextual Inspector Normalization**: Restored responsive text and shape property shelves with scale-normalized font sizing.
+- [x] **Baba Vault Integration**: Unlocked the "🔒 My Vault" tab in `#baba-panel` for custom baked sticker placement.
+- [x] **Anonymous Session Persistence**: Added `session_key` tracking to `CanvasProject` and enabled guest artwork display on `home.html`.
+- [x] **iOS WebKit & PWA Stabilization**: Resolved mobile fullscreen runtime exceptions and cache-busted `sw.js`.
+- [x] **Full Test Suite Baseline**: Stabilized at 85/85 tests green.
+
 ---
 
 ## 🔮 Future Backlog (v1.1+ & Creative Satellites)

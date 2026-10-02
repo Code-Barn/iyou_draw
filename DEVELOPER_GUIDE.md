@@ -54,6 +54,13 @@
   - CSRF: `draw_csrftoken`
   - Proxy header: `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` (Rule 1).
 
+### 2.2 Anonymous & Guest Session Persistence (`CanvasProject.session_key`)
+To enable seamless collage creation without forcing upfront authentication, `iyou_draw` supports anonymous guest drafting:
+- **Database Schema**: [`apps/canvas/models.py`](file:///Users/macuser/CODE_BASE/iyou_draw/apps/canvas/models.py) introduces `session_key = models.CharField(max_length=64, blank=True, default="", db_index=True)` via migration `0003_canvasproject_session_key.py`.
+- **Session Auto-Creation**: If an unauthenticated guest saves a project via [`/canvas/api/projects/save/?`](file:///Users/macuser/CODE_BASE/iyou_draw/apps/canvas/views.py#L22), `request.session.save()` guarantees a persistent session key, associating the saved `CanvasProject` with `request.session.session_key`.
+- **Seamless User Elevation**: If an unauthenticated user subsequently completes OIDC PKCE authentication, any project created within that session can be claimed by associating `project.user = request.user`.
+- **Gallery Feed Filtering**: The home gallery ([`apps/core/views.py`](file:///Users/macuser/CODE_BASE/iyou_draw/apps/core/views.py)) renders projects filtered by `user=request.user` for authenticated users, and `session_key=request.session.session_key` for guests, displaying their recent artwork cards on `home.html`.
+
 ---
 
 ## 3. Canvas Navigation & Gesture Engine
@@ -69,6 +76,7 @@ The canvas engine in [`static/js/canvas_engine.js`](file:///Users/macuser/CODE_B
   - **Pan**: Translates `workspace.scrollLeft -= dx` and `workspace.scrollTop -= dy`.
   - **Zoom**: Multiplies current stage scale by $\text{factor} = \frac{\text{newDist}}{\text{prevDist}}$, anchored smoothly around `(midX, midY)`.
   - In-flight brush strokes are cleanly aborted on multi-touch start via `cancelDraw()`.
+  - **Multi-Touch Gesture Interruption**: On two-finger `touchstart`, the gesture engine immediately invokes `Konva.DD._endDragBefore(e)` and `transformer.stopDrag()` alongside `cancelDraw()`. This completely breaks any in-flight single-finger node drag operations before the pinch-to-zoom calculation begins, eliminating layer displacement or touch lockups during zoom/pan gestures.
   - Single-finger touch (`e.touches.length === 1`) remains dedicated to drawing, selecting, and manipulating nodes.
 
 ### 3.2 Desktop Panning Parity
@@ -92,17 +100,25 @@ The canvas engine in [`static/js/canvas_engine.js`](file:///Users/macuser/CODE_B
 - **Canvas-Tap Drawer Dismissals**: Tapping or clicking empty canvas space automatically dismisses open side panels (`#baba-panel`, `#shapes-panel`) without creating stray brush strokes or unintended text nodes.
 - **Brush Selection Safety Guard**: While a node is selected, pointer-down events on that node or its transformer handles suppress painting and delegate directly to transformer drag/resize.
 
+### 3.5 Selection-Gated Dragging & Touch Defenses
+- **Selection-Gated Dragging**: In [`static/js/canvas_engine.js`](file:///Users/macuser/CODE_BASE/iyou_draw/static/js/canvas_engine.js), layer nodes maintain `node.draggable(false)` by default. Only upon explicit selection (`selectNode(id)`) is `node.draggable(true)` assigned to the active node (`e.id === id && !e.locked`). When `deselect()` is called or when touching empty canvas space, all layer nodes revert to `node.draggable(false)`. This eliminates accidental drags while panning or freehand drawing.
+- **Defensive Pointerdown Coordinates Guard**: `stage.on("pointerdown")`, `startDraw(pos)`, and `moveDraw()` strictly guard pointer coordinate calculations. If `stage.getPointerPosition()` or `rawPos` is undefined (such as during multi-finger touch cancel or WebKit synthetic touch dispatch), handlers return immediately, preventing runtime `TypeError` crashes.
+
 ---
 
 ## 4. Immersive Story Mode
 
 Snapchat/Instagram-style full-bleed composing mode for vertical (9:16) creation.
 
-### 4.1 State Machine & HUD Collapse
+### 4.1 State Machine & Centered Top HUD Capsule
 - **Activation**: Toggled via `#btn-story-mode` in the Topbar, `#btn-exit-story-mode` in the floating HUD, or `Escape`.
 - **Body Class**: Applies `.story-mode` to `document.body`.
 - **Top Chrome Collapse**: `header.topbar`, `header`, and `#sovereign-ecosystem-topbar` are set to `display: none !important`.
-- **Minimal Story HUD**: `#story-mode-hud` appears as a glassmorphic floating top pill (`z-index: 50`) providing `✕ Exit Story` and quick `Undo`/`Redo` buttons.
+- **Centered Top HUD Capsule**: `#story-mode-hud` appears as a unified floating glassmorphic capsule pinned at the top:
+  `[ ✕ Exit ] | [ ↩ ] [ ↪ ] | [ 💾 Save ] [ ↗ Export ]`
+  - Positioned via `position: fixed !important; top: 14px !important; left: 50% !important; right: auto !important; transform: translateX(-50%) !important; z-index: 100 !important;`.
+  - Configured with `pointer-events: auto !important` on both capsule container and buttons, with `touch-action: manipulation !important` to ensure immediate responsiveness.
+  - Bound to direct `click` and `touchend` event handlers for exit, undo, redo, direct save (`project_save`), and export actions.
 - **Fullscreen API**: Automatically requests HTML5 Fullscreen on mobile devices ($\le 768\text{px}$).
 
 ### 4.2 Right-Edge Vertical Floating Tool Rail
@@ -126,6 +142,10 @@ Snapchat/Instagram-style full-bleed composing mode for vertical (9:16) creation.
 - **Viewport Detection (`evaluateMobileStoryPosture`)**: On mobile portrait viewports ($\le 768\text{px}$ width and height > width), new collage projects automatically launch in Immersive Story Mode.
 - **Zero-Flash `<head>` Preload**: Inline `<script>` in `<head>` applies `html.preload-story-mode` before DOM rendering to prevent visual reflow or layout jumps.
 - **Session Dismissal Memory**: Explicit user exit from story mode records `sessionStorage.setItem('draw_story_mode_dismissed', 'true')`, respecting user choice for the remainder of the session.
+
+### 4.4 iOS WebKit Fullscreen & Touch Defenses
+- **Defensive Fullscreen Execution**: iOS Safari does not support `Element.requestFullscreen` on standard elements (throwing `TypeError: el.requestFullscreen is not a function`). In `toggleStoryMode(enable)`, fullscreen requests are defensively wrapped in vendor-prefixed feature detection (`webkitRequestFullscreen`, `mozRequestFullScreen`, `msRequestFullscreen`) inside a `try/catch` and safe promise rejection handler (`p.catch(function() {})`), ensuring PWA and mobile Safari users never experience runtime execution halt.
+- **Null-Guarded Pointerdown Calculation**: Mobile WebKit touch sequences can fire pointerdown events with null pointer positions. Coordinates are sanitized before drawing starts, guaranteeing `startDraw(pos)` is never invoked with uninitialized coordinates.
 
 ---
 
@@ -218,11 +238,14 @@ Turns any canvas artwork or merged group into a standalone sticker:
 
 ### 7.2 Studio Sticker Picker Sub-Tabs (`#baba-panel`)
 - **⭐ Essentials**: The canonical default starter sticker set.
+- **Official Volumes**: Curated official themed sticker volumes.
 - **📥 My Drawer**: The authenticated user's subscribed sticker packs from `iyou_baba`.
-- **Vault**: User's locally forged or uploaded custom stickers stored in client IndexedDB.
+- **🔒 My Vault**: Active tab hydrating custom forged or uploaded stickers directly from client IndexedDB (`babaVault`).
 
-### 7.3 IndexedDB Vault Fallback (`babaVault`)
+### 7.3 IndexedDB Baba Vault (`babaVault`)
 `babaVault` in [`static/js/canvas_engine.js`](file:///Users/macuser/CODE_BASE/iyou_draw/static/js/canvas_engine.js) manages `iyou_draw_stickers` (object store `baba_custom_vault`), guaranteeing offline sticker creation, retrieval, and deletion even when Blossom CDN or upstream servers are unreachable.
+- Custom stickers baked via `#sticker-forge-modal` (`[ Send to Baba Vault ]`) are instantly committed to IndexedDB.
+- The **🔒 My Vault** tab dynamically queries `babaVault.getAll()`, displaying user-forged stickers with visual previews, deletion triggers, and single-click stamp placement onto the active canvas.
 
 ---
 
@@ -298,6 +321,11 @@ All studio templates lock viewport scale:
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 ```
 
+### 9.3 PWA Service Worker & Cache Invalidation
+- **Service Worker (`static/js/sw.js`)**: Registers a dedicated service worker with cache-busting timestamp keys (`CACHE_NAME = 'iyou-draw-v1.0.5-' + Date.now()`).
+- **Immediate Cache Purge on Activation**: During worker activation, `caches.keys()` purges all legacy or stale caches before taking active control of clients via `self.clients.claim()`.
+- **HTTP Cache Control & Meta Directives**: Studio endpoints in [`apps/canvas/views.py`](file:///Users/macuser/CODE_BASE/iyou_draw/apps/canvas/views.py) serve strict `Cache-Control: no-cache, no-store, must-revalidate`, `Pragma: no-cache`, and `Expires: 0` headers, complemented by HTML `<meta http-equiv="Cache-Control">` tags in [`templates/canvas/studio.html`](file:///Users/macuser/CODE_BASE/iyou_draw/templates/canvas/studio.html) to eliminate stale asset caching on mobile WebKit browsers and PWAs.
+
 ---
 
 ## 10. URL Routing & API Contracts
@@ -326,7 +354,7 @@ Run system checks and the full automated test suite using `uv`:
 # 1. Verify Django configuration and model checks (0 issues)
 uv run python manage.py check
 
-# 2. Run Django test suite (77 tests, green)
+# 2. Run Django test suite (85 tests, green)
 uv run python manage.py test
 
 # 3. Run Pytest unit and integration test suite (62 tests, green)
