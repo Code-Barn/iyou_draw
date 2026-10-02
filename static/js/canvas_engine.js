@@ -454,9 +454,9 @@
     zoomLabel.textContent = Math.round(stage.scaleX() * 100) + "%";
   }
 
-  function stagePointer() {
-    var pos = stage.getPointerPosition();
-    if (!pos) return { x: canvasW / 2, y: canvasH / 2 };
+  function stagePointer(p) {
+    var pos = p || stage.getPointerPosition();
+    if (!pos) return null;
     return stage.getAbsoluteTransform().copy().invert().point(pos);
   }
 
@@ -2674,6 +2674,9 @@
 
   function startDraw(posParam) {
     var pos = posParam || stagePointer();
+    if (!pos) return;
+    var isDrawing = true;
+    drawing = true;
     var isEraser = tool === "eraser";
 
     if (!isEraser && appState.brushStyle === "rainbow") {
@@ -2690,7 +2693,6 @@
         currentHue: currentHue,
         count: 0
       };
-      drawing = true;
       return;
     }
 
@@ -2717,13 +2719,13 @@
     drawingLine = new Konva.Line(lineOpts);
     if (isGlow) drawingLine.brushStyle = "glow";
     layer.add(drawingLine);
-    drawing = true;
   }
 
   function moveDraw() {
     if (!drawing) return;
+    var pos = stagePointer();
+    if (!pos) return;
     if (drawingRainbow) {
-      var pos = stagePointer();
       var dx = pos.x - drawingRainbow.lastPt.x;
       var dy = pos.y - drawingRainbow.lastPt.y;
       var dist = Math.sqrt(dx * dx + dy * dy);
@@ -2745,7 +2747,6 @@
       return;
     }
     if (!drawingLine) return;
-    var pos = stagePointer();
     var pts = drawingLine.points();
     pts.push(pos.x, pos.y);
     drawingLine.points(pts);
@@ -4973,6 +4974,9 @@
   }
 
   stage.on("pointerdown", function (e) {
+    var rawPos = stage.getPointerPosition();
+    if (!rawPos) return;
+
     var babaPanel = document.getElementById("baba-panel");
     var shapesPanel = document.getElementById("shapes-panel");
     var didDismiss = false;
@@ -4999,18 +5003,21 @@
     }
 
     var activeTool = tool;
-    var pos = stagePointer();
+    var pos = stagePointer(rawPos);
+    if (!pos) return;
 
     if (activeTool === 'brush' || activeTool === 'eraser') {
       // Suppress node dragging and start drawing stroke immediately
-      if (e.evt && e.evt.preventDefault) e.evt.preventDefault();
+      if (e.evt && e.evt.preventDefault) {
+        e.evt.preventDefault();
+      }
       startDraw(pos);
       return;
     }
 
     if (activeTool === 'select') {
       var bgRect = backgroundNode;
-      var shape = stage.getIntersection(stage.getPointerPosition());
+      var shape = stage.getIntersection(rawPos);
       if (!shape || shape === stage || shape === bgRect) {
         deselect();
         return;
@@ -5596,17 +5603,31 @@
   }
 
   if (toolText) {
-    toolText.addEventListener("click", function () {
+    toolText.onclick = function (e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       setTool("select");
       addTextTool();
-    });
+    };
   }
 
+  var toolShapes = document.getElementById('tool-shapes');
   if (toolShapes) {
-    toolShapes.addEventListener("click", function (e) {
-      if (e && e.preventDefault) e.preventDefault();
-      toggleShapesPanel();
-    });
+    toolShapes.onclick = function (e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      var panel = document.getElementById('shapes-panel');
+      if (panel) {
+        panel.hidden = false;
+        panel.classList.remove('hidden');
+        panel.classList.add('open');
+      }
+      toggleShapesPanel(true);
+    };
   }
 
   if (shapesPanel) {
@@ -5642,18 +5663,37 @@
     }
   }
 
+  var toolStickers = document.getElementById('tool-stickers') || document.querySelector('[data-tool="sticker"]');
   if (toolStickers) {
-    toolStickers.addEventListener("click", function (e) {
-      if (e && e.preventDefault) e.preventDefault();
-      toggleBabaPanel();
-    });
+    toolStickers.onclick = function (e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      var panel = document.getElementById('baba-panel');
+      if (panel) {
+        panel.hidden = false;
+        panel.classList.remove('hidden');
+        panel.classList.add('open');
+      }
+      toggleBabaPanel(true);
+    };
   }
   var btnToolStickers = document.getElementById("btn-tool-stickers");
   if (btnToolStickers && btnToolStickers !== toolStickers) {
-    btnToolStickers.addEventListener("click", function (e) {
-      if (e && e.preventDefault) e.preventDefault();
-      toggleBabaPanel();
-    });
+    btnToolStickers.onclick = function (e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      var panel = document.getElementById('baba-panel');
+      if (panel) {
+        panel.hidden = false;
+        panel.classList.remove('hidden');
+        panel.classList.add('open');
+      }
+      toggleBabaPanel(true);
+    };
   }
 
   if (babaCloseBtn) {
@@ -5844,15 +5884,23 @@
   }
 
   if (toolBrush) {
-    toolBrush.addEventListener("click", function () {
-      setTool(tool === "brush" ? "select" : "brush");
-    });
+    toolBrush.onclick = function (e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      setTool("brush");
+    };
   }
 
   if (toolEraser) {
-    toolEraser.addEventListener("click", function () {
-      setTool(tool === "eraser" ? "select" : "eraser");
-    });
+    toolEraser.onclick = function (e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      setTool("eraser");
+    };
   }
 
   if (toolBucket) {
@@ -6590,28 +6638,40 @@
 
   function toggleStoryMode(enable) {
     var isStory = (typeof enable === "boolean") ? enable : !document.body.classList.contains("story-mode");
+    var storyHud = document.getElementById("story-mode-hud");
     if (isStory) {
       setDockSide(readStoredDockSide(), false);
       setDockCollapsed(false);
       document.body.classList.add("story-mode");
-      var storyHud = document.getElementById("story-mode-hud");
       if (storyHud) storyHud.classList.remove("hidden");
-      fitStage();
       syncZOrderChips();
-      if (document.documentElement.requestFullscreen && window.innerWidth <= 768) {
-        document.documentElement.requestFullscreen().catch(function () {});
+
+      // iOS Safari throws if requestFullscreen is called on documentElement or outside user gesture
+      try {
+        var el = document.documentElement;
+        var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+        if (typeof rfs === 'function' && window.innerWidth <= 768) {
+          var p = rfs.call(el);
+          if (p && typeof p.catch === 'function') p.catch(function() {});
+        }
+      } catch (err) {
+        // Graceful fallback on iOS PWA
       }
     } else {
       document.body.classList.remove("story-mode");
       document.body.classList.remove("dock-collapsed");
-      var storyHud = document.getElementById("story-mode-hud");
       if (storyHud) storyHud.classList.add("hidden");
       hideZOrderChips();
-      if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(function () {});
-      }
-      fitStage();
+      try {
+        var efs = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+        if (typeof efs === 'function' && (document.fullscreenElement || document.webkitFullscreenElement)) {
+          var p2 = efs.call(document);
+          if (p2 && typeof p2.catch === 'function') p2.catch(function() {});
+        }
+      } catch (err) {}
     }
+    if (typeof fitStage === 'function') fitStage();
+    if (typeof centerStage === 'function') centerStage();
   }
 
   var btnStoryMode = document.getElementById("btn-story-mode");
@@ -6623,30 +6683,100 @@
       toggleStoryMode(true);
     });
   }
-  var btnExitStoryMode = document.getElementById("btn-exit-story-mode");
-  if (btnExitStoryMode) {
-    btnExitStoryMode.addEventListener("click", function () {
+  var btnExit = document.getElementById('btn-exit-story-mode');
+  if (btnExit) {
+    btnExit.onclick = function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       try {
-        sessionStorage.setItem("draw_story_mode_dismissed", "true");
-      } catch (e) {}
+        sessionStorage.setItem('draw_story_mode_dismissed', 'true');
+      } catch (err) {}
       toggleStoryMode(false);
-    });
+    };
+    btnExit.addEventListener('touchend', function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      try {
+        sessionStorage.setItem('draw_story_mode_dismissed', 'true');
+      } catch (err) {}
+      toggleStoryMode(false);
+    }, { passive: false });
   }
-  var btnStoryUndo = document.getElementById("btn-story-undo");
-  if (btnStoryUndo) {
-    btnStoryUndo.addEventListener("click", function () { undo(); });
+
+  var btnUndo = document.getElementById('btn-story-undo');
+  if (btnUndo) {
+    btnUndo.onclick = function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      undo();
+    };
+    btnUndo.addEventListener('touchend', function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      undo();
+    }, { passive: false });
   }
-  var btnStoryRedo = document.getElementById("btn-story-redo");
-  if (btnStoryRedo) {
-    btnStoryRedo.addEventListener("click", function () { redo(); });
+
+  var btnRedo = document.getElementById('btn-story-redo');
+  if (btnRedo) {
+    btnRedo.onclick = function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      redo();
+    };
+    btnRedo.addEventListener('touchend', function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      redo();
+    }, { passive: false });
   }
-  var btnStorySave = document.getElementById("btn-story-save");
-  if (btnStorySave) {
-    btnStorySave.addEventListener("click", function () { saveProject(); });
+
+  var btnSave = document.getElementById('btn-story-save');
+  if (btnSave) {
+    btnSave.onclick = function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      saveProject();
+    };
+    btnSave.addEventListener('touchend', function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      saveProject();
+    }, { passive: false });
   }
-  var btnStoryExport = document.getElementById("btn-story-export");
-  if (btnStoryExport) {
-    btnStoryExport.addEventListener("click", function () { openExportModal(); });
+
+  var btnExport = document.getElementById('btn-story-export');
+  if (btnExport) {
+    btnExport.onclick = function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      if (typeof openExportModal === 'function') openExportModal();
+    };
+    btnExport.addEventListener('touchend', function(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      if (typeof openExportModal === 'function') openExportModal();
+    }, { passive: false });
   }
 
   workspace.addEventListener("dragover", function (e) {

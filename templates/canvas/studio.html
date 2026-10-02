@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>{% if project %}{{ project.title }}{% else %}Untitled Collage{% endif %} — iyou_draw</title>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <script>
     (function() {
       try {
@@ -611,5 +614,13 @@
   <script src="{% static 'js/blossom_uploader.js' %}"></script>
   <script src="{% static 'js/canvas_engine.js' %}"></script>
   <script src="{% static 'js/theme.js' %}"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register("{% static 'js/sw.js' %}")
+          .catch(function(err) { console.debug('SW registration skipped:', err); });
+      });
+    }
+  </script>
 </body>
 </html>

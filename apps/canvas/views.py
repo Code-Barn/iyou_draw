@@ -12,7 +12,11 @@ def studio(request, pk=None):
     project = None
     if pk is not None:
         project = get_object_or_404(CanvasProject, pk=pk)
-    return render(request, "canvas/studio.html", {"project": project})
+    response = render(request, "canvas/studio.html", {"project": project})
+    response["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response["Pragma"] = "no-cache"
+    response["Expires"] = "0"
+    return response
 
 
 @require_http_methods(["POST"])
