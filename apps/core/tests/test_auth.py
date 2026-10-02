@@ -236,7 +236,7 @@ class HeaderAndFooterTests(TestCase):
         response = self.client.get(reverse("canvas:studio"))
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'Canonical Mascot Footer')
-        self.assertNotContains(response, 'Visual Creation Studio')
+        self.assertNotContains(response, '<footer')
 
     def test_home_renders_project_preview_cards(self):
         user = User.objects.create_user(username="did:key:z6MkuPreviewUser")

@@ -282,6 +282,7 @@
       if (newBox.width < 8 || newBox.height < 8) return oldBox;
       return newBox;
     },
+  });
   layer.add(transformer);
 
   transformer.on("transformend", function () {
@@ -525,6 +526,7 @@
     } else {
       layers.unshift(entry);
       node.moveToTop();
+    }
     if (typeof node.draggable === "function") {
       node.draggable(false);
     }
@@ -2101,6 +2103,14 @@
     if (toolBtn) toolBtn.classList.remove("active");
   }
 
+  function openShapesPanel() {
+    toggleShapesPanel(true);
+  }
+
+  function openBabaPanel() {
+    toggleBabaPanel(true);
+  }
+
   function toggleBabaPanel(show) {
     if (!babaPanel) return;
     var isCurrentlyOpen = !babaPanel.hidden && !babaPanel.classList.contains("hidden");
@@ -2662,8 +2672,8 @@
     });
   }
 
-  function startDraw() {
-    var pos = stagePointer();
+  function startDraw(posParam) {
+    var pos = posParam || stagePointer();
     var isEraser = tool === "eraser";
 
     if (!isEraser && appState.brushStyle === "rainbow") {
@@ -4987,51 +4997,35 @@
     if (isSpaceDown || (e.evt && e.evt.button === 1) || touchState.active) {
       return;
     }
-    if (tool === "select") {
-      var rawPos = stage.getPointerPosition();
-      var shape = rawPos ? stage.getIntersection(rawPos) : null;
-      if (shape && shape !== transformer && (!shape.getParent || shape.getParent() !== transformer)) {
-        var id = nodeIdFor(shape);
-        if (id) {
-          var targetEntry = layerMap.get(id);
-          if (targetEntry && !targetEntry.locked) {
-            if (selectedId !== id) {
-              selectNode(id);
-            }
-            if (targetEntry.node && typeof targetEntry.node.draggable === "function") {
-              targetEntry.node.draggable(true);
-            }
-          }
-        }
-      }
-    }
-    if (tool === "brush" || tool === "eraser") {
-      if (tool === "brush" && selectedId) {
-        var rawPos = stage.getPointerPosition();
-        var shape = rawPos ? stage.getIntersection(rawPos) : null;
-        if (shape) {
-          var selEntry = layerMap.get(selectedId);
-          var selNode = selEntry ? selEntry.node : null;
-          var isHitOnSelection = false;
-          if (shape === transformer || (shape.getParent && shape.getParent() === transformer)) {
-            isHitOnSelection = true;
-          } else if (selNode) {
-            var curr = shape;
-            while (curr && curr !== layer) {
-              if (curr === selNode || (curr.id && curr.id() === selectedId)) {
-                isHitOnSelection = true;
-                break;
-              }
-              curr = curr.getParent ? curr.getParent() : null;
-            }
-          }
-          if (isHitOnSelection) {
-            return;
-          }
-        }
-      }
+
+    var activeTool = tool;
+    var pos = stagePointer();
+
+    if (activeTool === 'brush' || activeTool === 'eraser') {
+      // Suppress node dragging and start drawing stroke immediately
       if (e.evt && e.evt.preventDefault) e.evt.preventDefault();
-      startDraw();
+      startDraw(pos);
+      return;
+    }
+
+    if (activeTool === 'select') {
+      var bgRect = backgroundNode;
+      var shape = stage.getIntersection(stage.getPointerPosition());
+      if (!shape || shape === stage || shape === bgRect) {
+        deselect();
+        return;
+      }
+      var targetNode = shape;
+      while (targetNode && targetNode.parent && targetNode.parent !== layer) {
+        targetNode = targetNode.parent;
+      }
+      if (targetNode) {
+        var foundEntry = layers.find(function(l) { return l.node === targetNode || l.id === targetNode.id(); });
+        if (foundEntry && !foundEntry.locked) {
+          selectNode(foundEntry.id);
+          foundEntry.node.draggable(true);
+        }
+      }
     }
   });
 
@@ -5132,17 +5126,19 @@
   workspace.addEventListener("touchstart", function (e) {
     if (e.touches.length >= 2) {
       touchState.active = true;
-      // Abort brush inking immediately
       cancelDraw();
-
-      // Abort active Konva node drag engine
-      if (window.Konva && Konva.DD && Konva.DD.isDragging) {
-        Konva.DD._endDragBefore(e);
+      try {
+        if (window.Konva && Konva.DD && Konva.DD.isDragging) {
+          Konva.DD._endDragBefore(e);
+        }
+        if (transformer && typeof transformer.stopDrag === 'function') {
+          transformer.stopDrag();
+        }
+      } catch (err) {
+        console.warn("Touchstart drag halt warning:", err);
       }
-      // Abort transformer drag
-      if (transformer) {
-        transformer.stopDrag();
-      }
+      // Process two-finger pinch pan/zoom
+      e.preventDefault();
 
       var dist = touchDistance(e.touches[0], e.touches[1]);
       var mid = touchMidpoint(e.touches[0], e.touches[1]);
@@ -5154,7 +5150,6 @@
       touchState.stageY = stage.y();
       touchState.scale = stage.scaleX();
       didPan = true;
-      e.preventDefault();
     } else {
       touchState.active = false;
     }
@@ -5608,7 +5603,8 @@
   }
 
   if (toolShapes) {
-    toolShapes.addEventListener("click", function () {
+    toolShapes.addEventListener("click", function (e) {
+      if (e && e.preventDefault) e.preventDefault();
       toggleShapesPanel();
     });
   }
@@ -5647,7 +5643,15 @@
   }
 
   if (toolStickers) {
-    toolStickers.addEventListener("click", function () {
+    toolStickers.addEventListener("click", function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      toggleBabaPanel();
+    });
+  }
+  var btnToolStickers = document.getElementById("btn-tool-stickers");
+  if (btnToolStickers && btnToolStickers !== toolStickers) {
+    btnToolStickers.addEventListener("click", function (e) {
+      if (e && e.preventDefault) e.preventDefault();
       toggleBabaPanel();
     });
   }

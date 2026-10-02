@@ -72,23 +72,15 @@
 
   <div class="studio pt-0">
     <div id="story-mode-hud" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 p-1 rounded-full bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-2xl pointer-events-auto">
-      <button type="button" id="btn-exit-story-mode" class="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/10 active:scale-95 transition" title="Exit Story Mode">
+      <button type="button" id="btn-exit-story-mode" class="pointer-events-auto flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/10 active:scale-95 transition" title="Exit Story Mode">
         ✕ <span class="hidden xs:inline">Exit</span>
       </button>
       <span class="w-[1px] h-3.5 bg-slate-700"></span>
-      <button type="button" id="btn-story-undo" class="w-7 h-7 flex items-center justify-center rounded-full text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition text-xs" title="Undo (Cmd+Z)">
-        ↩
-      </button>
-      <button type="button" id="btn-story-redo" class="w-7 h-7 flex items-center justify-center rounded-full text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition text-xs" title="Redo (Cmd+Y)">
-        ↪
-      </button>
+      <button type="button" id="btn-story-undo" class="pointer-events-auto w-7 h-7 flex items-center justify-center rounded-full text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition text-xs" title="Undo">↩</button>
+      <button type="button" id="btn-story-redo" class="pointer-events-auto w-7 h-7 flex items-center justify-center rounded-full text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition text-xs" title="Redo">↪</button>
       <span class="w-[1px] h-3.5 bg-slate-700"></span>
-      <button type="button" id="btn-story-save" class="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 active:scale-95 transition" title="Save Collage">
-        💾 <span class="hidden sm:inline">Save</span>
-      </button>
-      <button type="button" id="btn-story-export" class="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold text-fuchsia-400 hover:text-fuchsia-300 hover:bg-fuchsia-500/10 active:scale-95 transition" title="Export Image/Video">
-        ↗ <span class="hidden sm:inline">Export</span>
-      </button>
+      <button type="button" id="btn-story-save" class="pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 active:scale-95 transition" title="Save Collage">💾</button>
+      <button type="button" id="btn-story-export" class="pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold text-fuchsia-400 hover:text-fuchsia-300 hover:bg-fuchsia-500/10 active:scale-95 transition" title="Export">↗</button>
     </div>
 
     <header class="topbar">

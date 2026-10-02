@@ -2042,7 +2042,7 @@ body.studio-page {
     width: 100vw !important;
     max-height: 50vh !important;
     border-radius: 20px 20px 0 0 !important;
-    z-index: 60 !important;
+    z-index: 65 !important;
     margin: 0 !important;
     padding: 14px 14px max(14px, env(safe-area-inset-bottom)) !important;
     overflow-y: auto;
@@ -2131,6 +2131,27 @@ body.story-mode #sovereign-ecosystem-topbar {
 html.preload-story-mode body #story-mode-hud,
 body.story-mode #story-mode-hud {
   display: flex !important;
+}
+
+#story-mode-hud,
+body.story-mode #story-mode-hud {
+  pointer-events: auto !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  top: 12px !important;
+  z-index: 70 !important;
+}
+#story-mode-hud button {
+  pointer-events: auto !important;
+}
+
+#baba-panel,
+.baba-panel {
+  z-index: 65 !important;
+}
+#shapes-panel {
+  z-index: 65 !important;
 }
 
 html.preload-story-mode body .studio-body,
