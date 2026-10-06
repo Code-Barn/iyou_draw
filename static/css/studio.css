@@ -721,7 +721,13 @@ body.studio-page {
   flex-wrap: wrap;
 }
 
-.shelf-toolbar[hidden] {
+.shelf-toolbar[hidden],
+/* Tailwind's `flex` utility and these inline-flex shelf controls both outrank the
+   UA `[hidden] { display: none }` rule, so toggling `.hidden` from JS silently
+   does nothing on them. State the override explicitly. */
+.shelf-toolbar [hidden],
+.shelf-toolbar label[hidden],
+.shelf-toolbar div[hidden] {
   display: none !important;
 }
 
@@ -736,6 +742,22 @@ body.studio-page {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+/* Eraser shelf. It is a `.shelf-toolbar`, so it inherits `.shelf-toolbar[hidden]`
+   for visibility; only the metrics differ from the brush shelf. */
+.eraser-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.shelf-divider {
+  width: 1px;
+  height: 16px;
+  flex: 0 0 auto;
+  background: var(--border);
 }
 
 /* ---------- Shapes & badges panel ---------- */
@@ -1947,6 +1969,18 @@ body.studio-page {
     gap: 6px;
   }
 
+  .eraser-toolbar {
+    gap: 8px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .eraser-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
   .qp-swatches {
     grid-template-columns: repeat(8, 14px);
     gap: 2px;
@@ -2128,23 +2162,27 @@ body.story-mode #sovereign-ecosystem-topbar {
   display: none !important;
 }
 
-html.preload-story-mode body #story-mode-hud,
-body.story-mode #story-mode-hud {
-  display: flex !important;
-}
-
-#story-mode-hud,
-body.story-mode #story-mode-hud {
+/* The HUD capsule is a Story-Mode affordance only. Its geometry must apply
+   unconditionally (so the element never reflows when toggled), but visibility
+   must NOT: a bare `#story-mode-hud { display: flex !important }` rule cannot be
+   overridden by the `hidden` utility class and therefore collided with the
+   desktop `.topbar` on every load. Base-hide here, state-show below. */
+#story-mode-hud {
+  display: none !important;
   position: fixed !important;
   top: 14px !important;
   left: 50% !important;
   right: auto !important;
   transform: translateX(-50%) !important;
-  display: flex !important;
   align-items: center !important;
   gap: 6px !important;
   pointer-events: auto !important;
   z-index: 100 !important;
+}
+
+html.preload-story-mode body #story-mode-hud,
+body.story-mode #story-mode-hud {
+  display: flex !important;
 }
 
 #story-mode-hud button {
@@ -2324,21 +2362,19 @@ body.story-mode #btn-dock-bubble:hover {
 }
 
 /* ---------- Contextual Z-Order Selection Chips ---------- */
+/* Coordinates are authored entirely by positionZOrderChips(). No `left`/`top`
+   defaults and no `transform: translateX(-50%)` here — a centering transform
+   combined with a JS-supplied `left` double-offsets the pill by half its own
+   width, which pushed it off-anchor and under the header. */
 #selection-zorder-chips {
   display: none !important;
-  left: 50%;
-  top: 56px;
-  transform: translateX(-50%);
+  position: fixed !important;
   will-change: left, top;
   z-index: 75 !important;
 }
 
 #selection-zorder-chips.visible {
   display: flex !important;
-}
-
-#selection-zorder-chips[hidden] {
-  display: none !important;
 }
 
 #btn-node-lock-ratio.unlocked {

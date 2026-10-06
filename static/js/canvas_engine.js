@@ -165,7 +165,19 @@
   var qpRecentSwatches = document.getElementById("qp-recent-swatches");
   var brushSizeInput = document.getElementById("brush-size");
   var brushSizeLabel = document.getElementById("brush-size-label");
+  var brushStyleGroup = document.getElementById("brush-style-group");
+  var brushSizeWrap = document.getElementById("brush-size-wrap");
   var qpAdjustRow = document.getElementById("qp-adjust-row");
+  // Eraser shelf. Deliberately separate from #brush-toolbar: the eraser is not
+  // a brush, and collapsing both into one toolbar previously meant selecting
+  // the eraser showed style pills and a color grid that had no effect on it.
+  var eraserToolbar = document.getElementById("eraser-toolbar");
+  var eraserSizeInput = document.getElementById("eraser-size");
+  var eraserSizeLabel = document.getElementById("eraser-size-label");
+  var eraserOpacityInput = document.getElementById("eraser-opacity");
+  var eraserOpacityLabel = document.getElementById("eraser-opacity-label");
+  var activeEraserSize = 24;
+  var activeEraserOpacity = 1.0;
   var toolColorPip = document.getElementById("tool-color-pip");
   var globalNativeColorPicker = document.getElementById("global-native-color-picker");
   var opacityInput = document.getElementById("opacity");
@@ -273,6 +285,15 @@
 
   var transformer = new Konva.Transformer({
     rotateEnabled: true,
+    // Konva's Transformer builds a full-size transparent `back` shape and, by
+    // default, gives its hitFunc a zero-pixel early return (shouldOverdrawWholeArea
+    // === false). That leaves the selection with anchors only: there is no drag
+    // body. Worse, `back` is drawn on top of the attached node, so any overlapping
+    // sibling (a stroke painted over a sticker) wins the single-shape
+    // Stage.getIntersection() hit test and startDrag() never binds — the node
+    // cannot be dragged at all. Enabling whole-area hit gives `back` real pixels
+    // so the transformer reliably receives the press and proxies the drag.
+    shouldOverdrawWholeArea: true,
     enabledAnchors: [
       "top-left", "top-center", "top-right",
       "middle-left", "middle-right",
@@ -498,6 +519,21 @@
       n = n.getParent();
     }
     return null;
+  }
+
+  // Transformer chrome = the transformer itself, its `back` drag plate, its
+  // anchors and its rotater. None of those carry a layer id, so `nodeIdFor`
+  // returns null for them and any click routed through it would deselect the
+  // node the user is actively transform-handling. Callers must therefore test
+  // for transformer chrome BEFORE asking for an id.
+  function isTransformerChrome(node) {
+    if (!node || !transformer) return false;
+    if (node === transformer) return true;
+    if (node.getParent && node.getParent() === transformer) return true;
+    var raw = (typeof node.name === "function") ? node.name() : (node.name || "");
+    return raw === "back" ||
+      raw.indexOf("_anchor") !== -1 ||
+      raw.indexOf("rotater") !== -1;
   }
 
   // `opts.background` mounts the entry at the very bottom of the stack and locks
@@ -1998,13 +2034,19 @@
     if (!contextualShelf) return;
 
     var selectedEntry = selectedId ? layerMap.get(selectedId) : null;
-    var isBrushTool = (tool === "brush" || tool === "eraser" || tool === "bucket") && !selectedEntry;
-    if (brushToolbar) {
-      brushToolbar.hidden = !isBrushTool;
-    }
-    if (qpAdjustRow) {
-      qpAdjustRow.hidden = tool === "bucket";
-    }
+    var isBrush = (tool === "brush" || tool === "bucket") && !selectedEntry;
+    var isEraser = (tool === "eraser") && !selectedEntry;
+
+    if (brushToolbar) brushToolbar.hidden = !isBrush;
+    if (eraserToolbar) eraserToolbar.hidden = !isEraser;
+
+    // The bucket shares the brush shelf for its opacity slider, but has no
+    // stroke style or width. Hiding those groups keeps the shelf honest instead
+    // of offering controls the bucket ignores.
+    var isBucket = (tool === "bucket") && !selectedEntry;
+    if (brushStyleGroup) brushStyleGroup.hidden = isBucket;
+    if (brushSizeWrap) brushSizeWrap.hidden = isBucket;
+    if (qpAdjustRow) qpAdjustRow.hidden = false;
 
     if (selectedEntry) {
       if (selectedEntry.type === "text") {
@@ -2027,9 +2069,10 @@
     var hasEffects = effectsToolbar && !effectsToolbar.hidden;
     var hasVideo = videoToolbar && !videoToolbar.hidden;
     var hasBrush = brushToolbar && !brushToolbar.hidden;
+    var hasEraser = eraserToolbar && !eraserToolbar.hidden;
     var hasShapeOpen = shapesPanel && !shapesPanel.hidden;
 
-    var hasActiveInspectors = hasBrush || hasText || hasShape || hasEffects || hasVideo;
+    var hasActiveInspectors = hasBrush || hasEraser || hasText || hasShape || hasEffects || hasVideo;
     var shouldShowShelf = hasActiveInspectors || hasShapeOpen;
 
     contextualShelf.hidden = !shouldShowShelf;
@@ -2697,14 +2740,18 @@
     }
 
     var isGlow = !isEraser && appState.brushStyle === "glow";
-    var bSize = isEraser ? activeBrushSize * 3 : (appState.brushSize || activeBrushSize);
+    // The eraser owns an independent width and opacity. It previously borrowed
+    // `activeBrushSize * 3` and the brush's `activeOpacity`, so the eraser shelf
+    // controls the task spec adds below would have had nothing to act on.
+    var bSize = isEraser ? activeEraserSize : (appState.brushSize || activeBrushSize);
+    var lineOpacity = isEraser ? activeEraserOpacity : activeOpacity;
     var lineOpts = {
       points: [pos.x, pos.y],
       stroke: isEraser ? "#000000" : (appState.activeColor || activeColor),
       strokeWidth: bSize,
       lineCap: "round",
       lineJoin: "round",
-      opacity: activeOpacity,
+      opacity: lineOpacity,
       globalCompositeOperation: isEraser ? "destination-out" : "source-over",
       draggable: true
     };
@@ -3322,6 +3369,13 @@
     if (tool !== "select") return;
     var rawPos = stage.getPointerPosition();
     var shape = rawPos ? stage.getIntersection(rawPos) : null;
+
+    // A click that landed on the transformer's back plate, an anchor or the
+    // rotater is the tail of a transform interaction, not a deselect intent.
+    // nodeIdFor() returns null for those shapes, so without this guard every
+    // tap on a handle collapsed the selection (and with it the chips pill).
+    if (isTransformerChrome(shape)) return;
+
     if (shape && shape !== transformer) {
       var id = nodeIdFor(shape);
       if (id) selectNode(id);
@@ -3333,6 +3387,12 @@
   function onStageDblClick() {
     var rawPos = stage.getPointerPosition();
     var shape = rawPos ? stage.getIntersection(rawPos) : null;
+
+    // Now that the back plate owns the whole selection box, a double-click
+    // anywhere inside it reports transformer chrome rather than the node
+    // beneath. Falling through would spawn a stray text box over the artwork.
+    if (isTransformerChrome(shape)) return;
+
     if (shape) {
       var id = nodeIdFor(shape);
       var entry = id && layerMap.get(id);
@@ -5018,6 +5078,16 @@
     if (activeTool === 'select') {
       var bgRect = backgroundNode;
       var shape = stage.getIntersection(rawPos);
+
+      // The press landed on the transformer's back plate / anchor / rotater.
+      // With shouldOverdrawWholeArea enabled the back plate owns the whole
+      // bounding box, so this branch is reached on every in-box press. Konva
+      // has already bound mousedown.konva on those shapes and will proxy the
+      // drag to the attached node; touching selection state here would fight
+      // that proxy (and would clobber draggable(false) on the attached node),
+      // which is exactly how the drag body got disabled before.
+      if (isTransformerChrome(shape)) return;
+
       if (!shape || shape === stage || shape === bgRect) {
         deselect();
         return;
@@ -6001,6 +6071,25 @@
     });
   }
 
+  // Eraser shelf. Kept out of setActiveOpacity() on purpose: that function also
+  // writes the opacity of the current selection, which would repaint an
+  // unrelated selected layer while the user is erasing.
+  if (eraserSizeInput) {
+    eraserSizeInput.addEventListener("input", function () {
+      activeEraserSize = clamp(parseInt(eraserSizeInput.value, 10) || 24, 4, 100);
+      if (eraserSizeLabel) eraserSizeLabel.textContent = String(activeEraserSize);
+    });
+  }
+
+  if (eraserOpacityInput) {
+    eraserOpacityInput.addEventListener("input", function () {
+      activeEraserOpacity = clamp(parseInt(eraserOpacityInput.value, 10) / 100, 0.1, 1);
+      if (eraserOpacityLabel) {
+        eraserOpacityLabel.textContent = Math.round(activeEraserOpacity * 100) + "%";
+      }
+    });
+  }
+
   fileInput.addEventListener("change", function () {
     var file = fileInput.files[0];
     if (file) addImageFromFile(file, null);
@@ -6320,7 +6409,13 @@
     var vw = window.innerWidth || document.documentElement.clientWidth;
     var vh = window.innerHeight || document.documentElement.clientHeight;
     var hud = document.getElementById("story-mode-hud");
-    var hudBox = hud && !hud.classList.contains("hidden") ? hud.getBoundingClientRect() : null;
+    // Measure rather than trust the `hidden` class: the HUD is now hidden by a
+    // base CSS rule, so class presence no longer implies "not laid out".
+    var hudBox = null;
+    if (hud && window.getComputedStyle(hud).display !== "none") {
+      var r = hud.getBoundingClientRect();
+      if (r.height > 0) hudBox = r;
+    }
     var header = document.querySelector(".studio-header") || document.querySelector(".topbar") || document.getElementById("studio-header");
     var headerBox = header ? header.getBoundingClientRect() : null;
     var hudBottom = hudBox ? hudBox.bottom + 12 : (headerBox ? headerBox.bottom + 12 : 56);
@@ -6363,7 +6458,12 @@
     var minY = Math.min(hudBottom, Math.max(12, vh - chipH - 12));
     var maxY = Math.max(12, vh - chipH - 12);
 
-    zOrderChips.style.left = Math.round(clamp(centerX, minX, maxX)) + "px";
+    // The CSS no longer carries a centering transform, so `centerX` is a
+    // desired midpoint that must be converted to a left-edge coordinate here.
+    // Writing centerX straight into `left` would re-introduce the half-width
+    // offset that the removed `translateX(-50%)` used to supply.
+    var targetLeft = clamp(centerX - halfW, minX, maxX);
+    zOrderChips.style.left = Math.round(targetLeft) + "px";
     zOrderChips.style.top = Math.round(clamp(top, minY, maxY)) + "px";
   }
 
