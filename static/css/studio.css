@@ -455,7 +455,6 @@ body.studio-page {
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
-:is(.dark *) .btn-brush-style.active-style,
 .dark .btn-brush-style.active-style {
   background-color: #334155;
   color: #f1f5f9;
@@ -758,6 +757,12 @@ body.studio-page {
   height: 16px;
   flex: 0 0 auto;
   background: var(--border);
+}
+
+.mask-opt-btn.active {
+  background-color: rgba(217, 70, 239, 0.25) !important;
+  color: #f0abfc !important;
+  font-weight: 600;
 }
 
 /* ---------- Shapes & badges panel ---------- */
@@ -1893,6 +1898,7 @@ body.studio-page {
     transform: translateY(100%);
     box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.6);
     transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   }
 
   .layers-panel.open {
@@ -1912,6 +1918,7 @@ body.studio-page {
     border-top: 1px solid var(--studio-chrome-border);
     box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.6);
     transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   }
 
   /* Bottom Floating Dock */
@@ -2036,11 +2043,16 @@ body.studio-page {
   }
 }
 
+/* ---------- Mobile & Tablet (<= 768px) Shelf, Bottom Sheet & Touch Optimization ---------- */
 @media (max-width: 768px) {
-  .contextual-tool-shelf {
+  .bottom-tool-dock {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  body:not(.story-mode) .contextual-tool-shelf {
     left: 12px !important;
     right: 12px !important;
-    bottom: 12px !important;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
     transform: none !important;
     width: auto !important;
     max-width: calc(100vw - 24px) !important;
@@ -2050,12 +2062,48 @@ body.studio-page {
     overflow-x: auto !important;
     scrollbar-width: none !important;
   }
-}
 
-/* ---------- Mobile (< 768px) Canvas Centering + Shapes Bottom Sheet ---------- */
-@media (max-width: 767px) {
-  /* Tighten the stage padding so a freshly-mounted artboard never hugs the
-     left screen edge and keeps equal horizontal margins. */
+  body.story-mode .contextual-tool-shelf {
+    left: 12px !important;
+    right: 12px !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    transform: none !important;
+    width: auto !important;
+    max-width: calc(100vw - 24px) !important;
+    border-radius: 16px !important;
+    padding: 6px 10px !important;
+    z-index: 55 !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+  }
+
+  /* Enforce 16px font-size to prevent iOS Safari auto-zoom on focus */
+  .contextual-tool-shelf select,
+  .contextual-tool-shelf input[type="number"],
+  .contextual-tool-shelf input[type="text"],
+  .shelf-toolbar select,
+  .shelf-toolbar input[type="number"],
+  .shelf-toolbar input[type="text"] {
+    font-size: 16px !important;
+  }
+
+  /* Minimum touch targets (40px–44px) */
+  .shelf-toolbar input[type="color"] {
+    min-width: 40px !important;
+    min-height: 36px !important;
+  }
+
+  .btn-brush-style,
+  .mask-opt-btn,
+  .shelf-toolbar button {
+    min-height: 40px !important;
+    min-width: 40px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  /* Tighten stage padding so freshly-mounted artboard keeps equal horizontal margins */
   .canvas-stage-wrap {
     padding: 40px 16px 260px 16px !important;
   }
@@ -2078,7 +2126,7 @@ body.studio-page {
     border-radius: 20px 20px 0 0 !important;
     z-index: 65 !important;
     margin: 0 !important;
-    padding: 14px 14px max(14px, env(safe-area-inset-bottom)) !important;
+    padding: 14px 14px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
     overflow-y: auto;
     transform: translateY(100%);
     transition: transform 0.25s ease-out;
@@ -2170,7 +2218,7 @@ body.story-mode #sovereign-ecosystem-topbar {
 #story-mode-hud {
   display: none !important;
   position: fixed !important;
-  top: 14px !important;
+  top: max(14px, calc(env(safe-area-inset-top, 0px) + 8px)) !important;
   left: 50% !important;
   right: auto !important;
   transform: translateX(-50%) !important;

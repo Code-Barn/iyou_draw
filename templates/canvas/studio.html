@@ -540,6 +540,16 @@
         <button type="button" class="btn" id="vt-mute" title="Toggle sound">Mute</button>
         <button type="button" class="btn" id="vt-replace" title="Replace the video source">Replace Video</button>
       </div>
+
+      <div id="media-mask-toolbar" class="shelf-toolbar flex items-center gap-2 py-1 px-2.5 overflow-x-auto scrollbar-none" hidden>
+        <span class="text-xs font-semibold text-slate-300 mr-1 flex-shrink-0">Mask:</span>
+        <div class="flex items-center gap-1 bg-slate-900/60 p-0.5 rounded-lg border border-slate-700/60">
+          <button type="button" class="mask-opt-btn active px-2 py-1 rounded text-xs text-slate-300 hover:text-white transition" data-mask="none">None</button>
+          <button type="button" class="mask-opt-btn px-2 py-1 rounded text-xs text-slate-300 hover:text-white transition" data-mask="circle">⚪ Circle</button>
+          <button type="button" class="mask-opt-btn px-2 py-1 rounded text-xs text-slate-300 hover:text-white transition" data-mask="squircle">▢ Squircle</button>
+          <button type="button" class="mask-opt-btn px-2 py-1 rounded text-xs text-slate-300 hover:text-white transition" data-mask="star">⭐ Star</button>
+        </div>
+      </div>
     </div>
 
     <aside id="toolbar" class="bottom-tool-dock" role="toolbar" aria-label="Drawing Tools">
@@ -566,7 +576,6 @@
         <span class="icon">🌟</span>
         <span class="label">Stickers</span>
       </button>
-      <button type="button" id="btn-tool-stickers" hidden style="display:none;"></button>
       <button type="button" class="tool-btn" data-tool="text" id="tool-text" title="Text (T)">
         <span class="icon">T</span>
         <span class="label">Text</span>

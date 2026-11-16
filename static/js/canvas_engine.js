@@ -156,13 +156,9 @@
   var toolBucket = document.getElementById("tool-bucket");
   var toolEyedropper = document.getElementById("tool-eyedropper");
   var toolUpload = document.getElementById("tool-upload");
-  var toolStickers = document.getElementById("tool-stickers") || document.getElementById("btn-tool-stickers");
+  var toolStickers = document.getElementById("tool-stickers");
   var contextualShelf = document.getElementById("contextual-tool-shelf");
   var brushToolbar = document.getElementById("brush-toolbar");
-  var primaryColorPicker = document.getElementById("primary-color-picker");
-  var qpSwatches = document.getElementById("qp-swatches");
-  var qpRecent = document.getElementById("qp-recent");
-  var qpRecentSwatches = document.getElementById("qp-recent-swatches");
   var brushSizeInput = document.getElementById("brush-size");
   var brushSizeLabel = document.getElementById("brush-size-label");
   var brushStyleGroup = document.getElementById("brush-style-group");
@@ -196,7 +192,6 @@
   var babaFileInput = document.getElementById("baba-file-input");
   var babaCatalogTab = document.getElementById("baba-catalog-tab");
   var babaVaultTab = document.getElementById("baba-vault-tab");
-  var babaDrawerTab = document.getElementById("baba-drawer-tab");
   // Empty for anonymous visitors; the drawer tab stays hidden in that case.
   var SESSION_DID = ((document.body && document.body.dataset.sessionDid) || "").trim();
   var ttShadow = document.getElementById("tt-shadow");
@@ -232,6 +227,7 @@
   var vtReplace = document.getElementById("vt-replace");
   var videoFileInput = document.getElementById("video-file-input");
   var toolVideo = document.getElementById("tool-video");
+  var mediaMaskToolbar = document.getElementById("media-mask-toolbar");
 
   // Story Mode tool rail: collapse / edge docking
   var btnDockCollapse = document.getElementById("btn-dock-collapse");
@@ -550,8 +546,12 @@
       visible: true,
       locked: false,
       lockAspectRatio: defaultLock,
+      clipMask: (extra && extra.clipMask) || "none",
       node: node,
     }, extra || {});
+    if (entry.clipMask && entry.clipMask !== "none") {
+      applyLayerClipMask(entry, entry.clipMask);
+    }
     if (!node.id()) node.id(entry.id);
     layerMap.set(entry.id, entry);
     if (asBackground) {
@@ -1102,6 +1102,7 @@
     }
     showEffectsToolbar(entry);
     showVideoToolbar(entry);
+    showMediaMaskToolbar(entry);
     syncColorFromSelection();
     syncOpacityFromSelection();
     layer.batchDraw();
@@ -1127,6 +1128,7 @@
     hideShapeToolbar();
     hideEffectsToolbar();
     hideVideoToolbar();
+    hideMediaMaskToolbar();
     layer.batchDraw();
     updateContextualShelf();
   }
@@ -2064,15 +2066,32 @@
       if (shapeToolbar) shapeToolbar.hidden = true;
     }
 
+    var isMedia = selectedEntry && (
+      selectedEntry.type === "image" ||
+      selectedEntry.type === "gif" ||
+      selectedEntry.type === "sticker" ||
+      selectedEntry.type === "video"
+    );
+    if (mediaMaskToolbar) {
+      mediaMaskToolbar.hidden = !isMedia;
+      if (isMedia) {
+        var currentMask = selectedEntry.clipMask || "none";
+        mediaMaskToolbar.querySelectorAll(".mask-opt-btn").forEach(function (btn) {
+          btn.classList.toggle("active", btn.dataset.mask === currentMask);
+        });
+      }
+    }
+
     var hasText = textToolbar && !textToolbar.hidden;
     var hasShape = shapeToolbar && !shapeToolbar.hidden;
     var hasEffects = effectsToolbar && !effectsToolbar.hidden;
     var hasVideo = videoToolbar && !videoToolbar.hidden;
+    var hasMediaMask = mediaMaskToolbar && !mediaMaskToolbar.hidden;
     var hasBrush = brushToolbar && !brushToolbar.hidden;
     var hasEraser = eraserToolbar && !eraserToolbar.hidden;
     var hasShapeOpen = shapesPanel && !shapesPanel.hidden;
 
-    var hasActiveInspectors = hasBrush || hasEraser || hasText || hasShape || hasEffects || hasVideo;
+    var hasActiveInspectors = hasBrush || hasEraser || hasText || hasShape || hasEffects || hasVideo || hasMediaMask;
     var shouldShowShelf = hasActiveInspectors || hasShapeOpen;
 
     contextualShelf.hidden = !shouldShowShelf;
@@ -2870,7 +2889,6 @@
   function setActiveColor(color) {
     activeColor = color;
     appState.activeColor = color;
-    if (primaryColorPicker) primaryColorPicker.value = color;
     if (toolColorPip) toolColorPip.style.backgroundColor = color;
     if (globalNativeColorPicker) globalNativeColorPicker.value = normalizeColor(color, "#d946ef");
     updateSwatchActive(color);
@@ -2904,18 +2922,6 @@
   }
 
   function renderRecentColors() {
-    if (!qpRecentSwatches) return;
-    qpRecentSwatches.innerHTML = "";
-    recentColors.forEach(function (c) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "swatch";
-      b.dataset.color = c;
-      b.style.background = c;
-      b.title = c;
-      qpRecentSwatches.appendChild(b);
-    });
-    if (qpRecent) qpRecent.hidden = recentColors.length === 0;
     updateSwatchActive(activeColor);
   }
 
@@ -3484,6 +3490,7 @@
     hideShapeToolbar();
     hideEffectsToolbar();
     hideVideoToolbar();
+    hideMediaMaskToolbar();
     layers.forEach(function (entry) { entry.node.destroy(); });
     layerMap.clear();
     layers = [];
@@ -3736,6 +3743,87 @@
     videoToolbar.hidden = false;
   }
 
+  // ---------- shape clipping masks for media layers ----------
+
+  function applyLayerClipMask(entry, maskType) {
+    if (!entry || !entry.node) return;
+    entry.clipMask = maskType || "none";
+    var node = entry.node;
+
+    if (entry.clipMask === "none") {
+      node.clipFunc(null);
+    } else if (entry.clipMask === "circle") {
+      node.clipFunc(function (ctx) {
+        var w = node.width();
+        var h = node.height();
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2, false);
+        ctx.closePath();
+      });
+    } else if (entry.clipMask === "squircle") {
+      node.clipFunc(function (ctx) {
+        var w = node.width();
+        var h = node.height();
+        var r = Math.min(w, h) * 0.22; // Smooth squircle curve
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(0, 0, w, h, r);
+        } else if (ctx._context && typeof ctx._context.roundRect === "function") {
+          ctx._context.roundRect(0, 0, w, h, r);
+        } else {
+          ctx.moveTo(r, 0);
+          ctx.lineTo(w - r, 0);
+          ctx.arcTo(w, 0, w, r, r);
+          ctx.lineTo(w, h - r);
+          ctx.arcTo(w, h, w - r, h, r);
+          ctx.lineTo(r, h);
+          ctx.arcTo(0, h, 0, h - r, r);
+          ctx.lineTo(0, r);
+          ctx.arcTo(0, 0, r, 0, r);
+        }
+        ctx.closePath();
+      });
+    } else if (entry.clipMask === "star") {
+      node.clipFunc(function (ctx) {
+        var w = node.width();
+        var h = node.height();
+        var cx = w / 2;
+        var cy = h / 2;
+        var outerR = Math.min(w, h) / 2;
+        var innerR = outerR * 0.5;
+        var points = 5;
+        ctx.beginPath();
+        for (var i = 0; i < points * 2; i++) {
+          var r = (i % 2 === 0) ? outerR : innerR;
+          var angle = (i * Math.PI) / points - Math.PI / 2;
+          var x = cx + r * Math.cos(angle);
+          var y = cy + r * Math.sin(angle);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      });
+    }
+    if (layer) layer.batchDraw();
+  }
+
+  function hideMediaMaskToolbar() {
+    if (mediaMaskToolbar) mediaMaskToolbar.hidden = true;
+  }
+
+  function showMediaMaskToolbar(entry) {
+    if (!mediaMaskToolbar) return;
+    if (!entry || (entry.type !== "image" && entry.type !== "gif" && entry.type !== "sticker" && entry.type !== "video")) {
+      hideMediaMaskToolbar();
+      return;
+    }
+    var currentMask = entry.clipMask || "none";
+    mediaMaskToolbar.querySelectorAll(".mask-opt-btn").forEach(function (btn) {
+      btn.classList.toggle("active", btn.dataset.mask === currentMask);
+    });
+    mediaMaskToolbar.hidden = false;
+  }
+
   // ---------- NIP-94 (Nostr media) export ----------
 
   function mediaEntryForNip94() {
@@ -3917,6 +4005,7 @@
       visible: entry.visible,
       locked: entry.locked,
       lockAspectRatio: Boolean(entry.lockAspectRatio),
+      clipMask: entry.clipMask || "none",
     };
     var base = ["x", "y", "width", "height", "rotation", "scaleX", "scaleY", "opacity"];
 
@@ -4055,6 +4144,7 @@
         a.gifH = rt && rt.canvas ? rt.canvas.height : a.height;
       }
     }
+    a.clipMask = entry.clipMask || "none";
     return a;
   }
 
@@ -4921,9 +5011,11 @@
       lockAspectRatio: (a.lockAspectRatio !== undefined)
         ? (a.lockAspectRatio !== false)
         : (a.type === "image" || a.type === "sticker" || a.type === "gif" || a.type === "video" || (a.type === "shape" && (a.shapeType === "circle" || a.shapeType === "star"))),
+      clipMask: a.clipMask || "none",
       node: node
     }, extra);
     if (extra.isBackground) entry.locked = true;
+    applyLayerClipMask(entry, a.clipMask || "none");
     layerMap.set(id, entry);
     // Background plates belong at the bottom of the registry; everything else
     // stacks newest-on-top. Both are normalised by the caller's reapplyZOrder.
@@ -5002,6 +5094,8 @@
   window.__duplicateSelectedNode = duplicateSelectedNode;
   window.__mergeDown = mergeDown;
   window.__bakeToSticker = bakeToSticker;
+  window.__applyLayerClipMask = applyLayerClipMask;
+  window.applyLayerClipMask = applyLayerClipMask;
 
   function loadProject() {
     var el = document.getElementById("project-manifest");
@@ -5269,7 +5363,8 @@
       if (now - lastWorkspaceTapTime < 300) {
         var rawPos = stage ? stage.getPointerPosition() : null;
         var shape = rawPos ? stage.getIntersection(rawPos) : null;
-        var isTargetEmpty = !shape || shape === backgroundNode || e.target === workspace || e.target === stageWrap || e.target === canvasHost;
+        var stageContainer = stage ? stage.container() : null;
+        var isTargetEmpty = !shape || shape === backgroundNode || e.target === workspace || e.target === host || e.target === stageContainer;
         if (isTargetEmpty) {
           fitStage();
           centerStage();
@@ -5286,7 +5381,8 @@
   });
 
   workspace.addEventListener("dblclick", function (e) {
-    if (e.target === workspace || e.target === stageWrap || e.target === canvasHost) {
+    var stageContainer = stage ? stage.container() : null;
+    if (e.target === workspace || e.target === host || e.target === stageContainer) {
       fitStage();
       centerStage();
     }
@@ -5515,6 +5611,21 @@
         if (!entry) return;
         videoFileInput.dataset.replaceId = entry.id;
         videoFileInput.click();
+      });
+    }
+
+    if (mediaMaskToolbar) {
+      mediaMaskToolbar.querySelectorAll(".mask-opt-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var entry = selectedId ? layerMap.get(selectedId) : null;
+          if (!entry) return;
+          var maskType = btn.dataset.mask || "none";
+          applyLayerClipMask(entry, maskType);
+          mediaMaskToolbar.querySelectorAll(".mask-opt-btn").forEach(function (b) {
+            b.classList.toggle("active", b === btn);
+          });
+          pushHistory();
+        });
       });
     }
   }
@@ -5808,27 +5919,6 @@
         switchBabaTab("vault");
       });
     }
-
-    var babaTabs = babaPanel.querySelectorAll(".tab-btn");
-    babaTabs.forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        babaTabs.forEach(function (b) { b.classList.remove("active"); });
-        btn.classList.add("active");
-        var tab = btn.dataset.tab;
-        if (tab === "catalog") {
-          switchBabaTab("essentials");
-        } else if (tab === "volumes") {
-          switchBabaTab("volumes");
-        } else if (tab === "drawer") {
-          switchBabaTab("drawer");
-        } else if (tab === "vault") {
-          if (babaCatalogTab) babaCatalogTab.hidden = true;
-          if (babaVaultTab) babaVaultTab.hidden = false;
-          if (babaDrawerTab) babaDrawerTab.hidden = true;
-          loadBabaVault();
-        }
-      });
-    });
   }
 
   if (babaFileInput) {
@@ -5983,17 +6073,6 @@
     toolEyedropper.addEventListener("click", activateEyedropper);
   }
 
-  if (primaryColorPicker) {
-    primaryColorPicker.addEventListener("input", function () {
-      setActiveColor(primaryColorPicker.value);
-      addRecentColor(primaryColorPicker.value);
-    });
-    primaryColorPicker.addEventListener("change", function () {
-      var sel = selectedId && layerMap.get(selectedId);
-      if (sel && (sel.type === "text" || sel.type === "shape")) pushHistory();
-    });
-  }
-
   // Global color pip drives the native color input; both funnel through
   // setActiveColor so brush, bucket, shapes, and text share one color.
   if (toolColorPip) {
@@ -6022,8 +6101,6 @@
       if (sel && (sel.type === "text" || sel.type === "shape")) pushHistory();
     });
   }
-  bindSwatchClicks(qpSwatches);
-  bindSwatchClicks(qpRecentSwatches);
 
   if (brushSizeInput) {
     brushSizeInput.addEventListener("input", function () {
@@ -6416,12 +6493,12 @@
       var r = hud.getBoundingClientRect();
       if (r.height > 0) hudBox = r;
     }
-    var header = document.querySelector(".studio-header") || document.querySelector(".topbar") || document.getElementById("studio-header");
+    var header = document.querySelector(".studio-header") || document.querySelector(".topbar");
     var headerBox = header ? header.getBoundingClientRect() : null;
     var hudBottom = hudBox ? hudBox.bottom + 12 : (headerBox ? headerBox.bottom + 12 : 56);
     hudBottom = Math.max(hudBottom, 70);
 
-    var chipW = zOrderChips.offsetWidth || 104;
+    var chipW = zOrderChips.offsetWidth || 208;
     var chipH = zOrderChips.offsetHeight || 36;
     var halfW = chipW / 2;
     var box = selectionScreenRect();

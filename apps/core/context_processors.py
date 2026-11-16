@@ -9,6 +9,9 @@ def user_identity(request):
         }
 
     did = request.user.username
+    if "account_tier" not in request.session:
+        request.session["account_tier"] = "managed_free" if did.startswith("did:web:") else "sovereign"
+
     display_label = (
         request.session.get("active_persona_name")
         or (f"{did[:16]}..." if did.startswith("did:") else did)

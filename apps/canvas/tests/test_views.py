@@ -40,6 +40,21 @@ class StudioViewTests(TestCase):
         self.assertContains(response, 'id="forge-sticker-name"')
         self.assertContains(response, 'id="btn-forge-download"')
         self.assertContains(response, 'id="btn-forge-vault"')
+        self.assertContains(response, 'id="media-mask-toolbar"')
+        self.assertContains(response, 'data-mask="none"')
+        self.assertContains(response, 'data-mask="circle"')
+        self.assertContains(response, 'data-mask="squircle"')
+        self.assertContains(response, 'data-mask="star"')
+        self.assertContains(response, 'id="video-mode-modal"')
+        self.assertContains(response, 'id="effects-toolbar"')
+        self.assertContains(response, 'id="eraser-toolbar"')
+
+    def test_studio_css_contains_safe_area_insets(self):
+        from pathlib import Path
+        css_path = Path(__file__).resolve().parent.parent.parent.parent / "static" / "css" / "studio.css"
+        css_content = css_path.read_text(encoding="utf-8")
+        self.assertIn("safe-area-inset-top", css_content)
+        self.assertIn("safe-area-inset-bottom", css_content)
 
     def test_studio_passes_manifest_to_context(self):
         project = CanvasProject.objects.create(
@@ -136,6 +151,42 @@ class ProjectSaveTests(TestCase):
         self.assertEqual(project.manifest_data["layers"][0]["brushStyle"], "glow")
         self.assertEqual(project.manifest_data["layers"][1]["type"], "rainbow")
         self.assertEqual(len(project.manifest_data["layers"][1]["segments"]), 2)
+
+    def test_save_persists_clip_mask_on_media_layers(self):
+        manifest = {
+            "version": 1,
+            "canvas": {"width": 1080, "height": 1920, "aspectRatio": "9:16"},
+            "layers": [
+                {
+                    "id": "img-1",
+                    "type": "image",
+                    "name": "Clipped Avatar",
+                    "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+                    "clipMask": "circle",
+                },
+                {
+                    "id": "vid-1",
+                    "type": "video",
+                    "name": "Clipped Video",
+                    "src": "https://example.com/video.mp4",
+                    "clipMask": "star",
+                },
+                {
+                    "id": "sticker-1",
+                    "type": "sticker",
+                    "name": "Clipped Sticker",
+                    "src": "https://example.com/sticker.png",
+                    "clipMask": "squircle",
+                },
+            ],
+        }
+        response = self._post_json(self._payload(title="Clipped Media Collage", manifest_data=manifest))
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        project = CanvasProject.objects.get(pk=body["project_id"])
+        self.assertEqual(project.manifest_data["layers"][0]["clipMask"], "circle")
+        self.assertEqual(project.manifest_data["layers"][1]["clipMask"], "star")
+        self.assertEqual(project.manifest_data["layers"][2]["clipMask"], "squircle")
 
     def test_save_defaults_title_and_manifest(self):
         response = self._post_json(
