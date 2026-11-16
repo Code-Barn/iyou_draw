@@ -2,6 +2,32 @@
 
 ---
 
+## 🚀 Release v1.1 Milestone — Shorts Parity, ES6 Modularization & Creative Polish (Completed)
+
+### Engine Architecture & Modularization (Sprint 3)
+- [x] **Zero-Bundler ES6 Engine Decomposition**: Decomposed the monolithic 7,080-line `canvas_engine.js` into 19 focused ES6 modules under `static/js/engine/` (`state.js`, `dom.js`, `viewport.js`, `layers.js`, `transformer.js`, `drawing.js`, `bucket.js`, `typography.js`, `shapes.js`, `clipping.js`, `baba.js`, `effects.js`, `video.js`, `audio.js`, `history.js`, `export.js`, `story_mode.js`, `contextual_shelf.js`, `gestures.js`) with an orchestrator of ~76 LOC.
+- [x] **Deterministic State Machine**: Eliminated timestamp deltas (`panelDismissedAt`, 350ms race) and gesture timeouts in favor of synchronous state flags (`gestureState`, `drawerJustDismissed`, `gestureJustFinished`).
+- [x] **Zero-Bundler Static Workflow**: Kept CommonJS posture in `package.json` for Tailwind CLI compatibility, loaded via `<script type="module">` in browser, verified with Node module syntax checking.
+
+### Mobile UX, Safe Areas & Touch Hardening (Sprints 1 & 2)
+- [x] **Mobile Safe-Area & Touch Hardening**: Added `env(safe-area-inset-top)` for `#story-mode-hud`, `env(safe-area-inset-bottom)` for `.bottom-tool-dock`, drawers, and `#layer-cycle-toast`.
+- [x] **Mobile Dock & Shelf Separation**: Clear separation between contextual tool shelf (`bottom: calc(74px + safe-area)`) and bottom dock (`bottom: calc(12px + safe-area)`) in standard mode.
+- [x] **16px Mobile Input Auto-Zoom Lock**: Enforced 16px font-size lock on all studio text inputs, selects, and textareas to eliminate iOS Safari auto-zoom.
+- [x] **Unified Breakpoints**: Unified `767px` and `768px` breakpoints into `@media (max-width: 768px)` for consistent iPad portrait bottom-sheet presentation.
+
+### Precision Selection & Underdraw Ergonomics (Sprint 4)
+- [x] **Underdraw Tap-Cycling**: Clean taps (`< 4px` delta) inside active transformer bounding boxes (`shouldOverdrawWholeArea: true`) cycle through overlapping layers via `stage.getAllIntersections(rawPos)` in top-to-bottom z-order with glassmorphic toast feedback (`.layer-cycle-toast`).
+- [x] **Compact `< 400px` Action Pill**: Primary actions (`[ ▲ ]`, `[ ▼ ]`, `[ 🔒 ]`, `[ ✕ ]`) remain visible, while secondary actions (`[ ⤓ ]`, `[ ⭐ ]`) collapse into `#selection-more-actions` toggled by `[ ••• ]` (`#btn-node-more`) on narrow mobile screens (e.g. 375px iPhone SE).
+
+### Creative Media Shorts Parity (Sprint 5)
+- [x] **Shape Clipping Masks**: Defined geometric clipping masks (`none`, `circle`, `squircle`, `star`) for image, GIF, sticker, and floating video layers via `applyLayerClipMask()`, fully persisted across manifest save/reload.
+- [x] **Audio Soundtrack Bed & WebM Multiplexing**: Single looping background soundtrack bed supporting 3 procedural Web Audio synth loops (`lofi`, `cyber`, `cosmic`) and custom file uploads (`.mp3`, `.wav`), dual-routed to speakers and `MediaStreamAudioDestinationNode` for synchronized WebM export.
+- [x] **One-Tap Filter Gallery**: Custom `Konva.Filters` (`Kaleidoscope`, `CyberNeon`, `RetroVHS`, `Duotone`, `Psychedelic`) with horizontal preset strip (`#filter-preset-strip`) and one-tap access across media, video, and locked background layers.
+- [x] **PWA Cache Bump**: Service worker cache updated to `'iyou-draw-v1.2.0-' + Date.now()` with all 19 module files precached.
+- [x] **Comprehensive Test Verification**: 88 Django tests and 73 Pytest checks passing.
+
+---
+
 ## 🚀 Release v1.0 Milestone (Completed)
 
 ### Ecosystem & Network Sovereignty
@@ -42,22 +68,12 @@
 - [x] **Layer Merging ("Merge Down") Engine**: 1:1 offscreen union raster flattening replacing adjacent layers with a unified `Konva.Image` node with full Undo/Redo.
 - [x] **"Bake to Baba Sticker" Forge Pipeline**: Isolated visual bounding-box extraction, transparent PNG generation, `#sticker-forge-modal`, and direct persistence to client IndexedDB `babaVault` (`baba_custom_vault`).
 
-### Stabilization & Mobile Parity Hardening
-- [x] **Centered Top HUD Capsule**: Unified floating capsule with Exit, Undo/Redo, direct Save, and Export triggers.
-- [x] **Multi-Touch Pinch-to-Zoom Stabilization**: Intercepted two-finger touches to halt `Konva.DD` dragging and selection-gated layer dragging.
-- [x] **Contextual Inspector Normalization**: Restored responsive text and shape property shelves with scale-normalized font sizing.
-- [x] **Baba Vault Integration**: Unlocked the "🔒 My Vault" tab in `#baba-panel` for custom baked sticker placement.
-- [x] **Anonymous Session Persistence**: Added `session_key` tracking to `CanvasProject` and enabled guest artwork display on `home.html`.
-- [x] **iOS WebKit & PWA Stabilization**: Resolved mobile fullscreen runtime exceptions and cache-busted `sw.js`.
-- [x] **Full Test Suite Baseline**: Stabilized at 85/85 tests green.
-
 ---
 
-## 🔮 Future Backlog (v1.1+ & Creative Satellites)
+## 🔮 Future Backlog (v1.2+ & Creative Satellites)
 
 ### Advanced Canvas & Vector Tooling
 - [ ] **Multi-Node Rubberband Lasso Grouping**: Box and lasso multi-selection across multiple artboard layers.
-- [ ] **Shape Clipping Masks**: Circle & Star PIP video/image cutout masking.
 - [ ] **Extended Vector Shape Library**: Additional geometric and decorative shapes (ellipses, polygons, arrows, speech balloons).
 - [ ] **Gradient & Pattern Fills**: Linear and radial gradient fill controls in shape and brush toolbars.
 - [ ] **Snap-to-Grid & Smart Alignment Guides**: Magnetic guide snapping for alignment (center, edges, distributed spacing).
