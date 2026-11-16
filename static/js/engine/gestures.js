@@ -3,7 +3,7 @@
 import { refs, byId } from "./dom.js";
 import { state, clamp, PRESETS, FONTS } from "./state.js";
 import { stagePointer, fitStage, centerStage, zoomBy, applyRatio, applyCanvasSize, setRatioButtons } from "./viewport.js";
-import { selectNode, deselect, isTransformerChrome, nudgeSelectionZOrder, scheduleZOrderChips } from "./transformer.js";
+import { selectNode, deselect, isTransformerChrome, nudgeSelectionZOrder, scheduleZOrderChips, onTransformerPointerUp } from "./transformer.js";
 import { startDraw, moveDraw, endDraw, cancelDraw, setActiveColor, setActiveOpacity, setBrushStyle } from "./drawing.js";
 import { handleBucketClick, handleEyedropperClick, activateEyedropper } from "./bucket.js";
 import { addTextTool, makeEditableText, startTextEdit, entryText, layoutPill, selectedTextEntry, syncFontFamilySelect, showTextToolbar, applyTextStyle, enablePill, disablePill } from "./typography.js";
@@ -161,8 +161,9 @@ export function bindStageEvents() {
     if (state.tool === "brush" || state.tool === "eraser") moveDraw();
   });
 
-  stage.on("pointerup", () => {
+  stage.on("pointerup", (e) => {
     if (state.tool === "brush" || state.tool === "eraser") endDraw();
+    onTransformerPointerUp(e);
   });
 
   window.addEventListener("pointerup", () => {

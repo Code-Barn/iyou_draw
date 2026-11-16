@@ -3,7 +3,7 @@
 import { refs, byId } from "./dom.js";
 import { state, clamp } from "./state.js";
 import { hostRect } from "./viewport.js";
-import { renderLayers, moveLayer, reapplyZOrder } from "./layers.js";
+import { renderLayers, moveLayer, reapplyZOrder, nodeIdFor } from "./layers.js";
 import { entryText, layoutPill, showTextToolbar, hideTextToolbar } from "./typography.js";
 import { showShapeToolbar, hideShapeToolbar } from "./shapes.js";
 import { showEffectsToolbar, hideEffectsToolbar } from "./effects.js";
@@ -12,6 +12,156 @@ import { showMediaMaskToolbar, hideMediaMaskToolbar } from "./clipping.js";
 import { syncColorFromSelection, syncOpacityFromSelection } from "./drawing.js";
 import { updateContextualShelf } from "./contextual_shelf.js";
 import { pushHistory } from "./history.js";
+
+let layerToastTimer = null;
+let layerToastFadeTimer = null;
+
+export function showLayerCycleToast(name, index, total) {
+  let toast = refs.layerCycleToast || byId("layer-cycle-toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "layer-cycle-toast";
+    toast.className = "layer-cycle-toast";
+    toast.hidden = true;
+    const ws = refs.workspace || document.body;
+    ws.appendChild(toast);
+  }
+
+  if (layerToastTimer) clearTimeout(layerToastTimer);
+  if (layerToastFadeTimer) clearTimeout(layerToastFadeTimer);
+
+  toast.textContent = `Layer: ${name || "Unnamed"} (${index}/${total})`;
+  toast.classList.remove("fading");
+  toast.hidden = false;
+
+  layerToastFadeTimer = setTimeout(() => {
+    toast.classList.add("fading");
+    layerToastTimer = setTimeout(() => {
+      toast.hidden = true;
+      toast.classList.remove("fading");
+    }, 220);
+  }, 1200);
+}
+
+export function cycleLayerSelection(rawPos) {
+  if (!state.stage || !state.selectedId) return false;
+  const pos = rawPos || state.stage.getPointerPosition();
+  if (!pos) return false;
+
+  const currentEntry = state.layerMap.get(state.selectedId);
+  if (!currentEntry) return false;
+
+  let hits = [];
+  if (typeof state.stage.getAllIntersections === "function") {
+    try {
+      hits = state.stage.getAllIntersections(pos) || [];
+    } catch (_) {
+      hits = [];
+    }
+  }
+  if (!hits.length && typeof state.stage.getIntersection === "function") {
+    const single = state.stage.getIntersection(pos);
+    if (single) hits = [single];
+  }
+
+  const hitIds = new Set();
+  for (let i = 0; i < hits.length; i++) {
+    const shape = hits[i];
+    if (!shape) continue;
+    if (isTransformerChrome(shape)) continue;
+    if (shape === state.backgroundNode || shape === state.stage) continue;
+    const id = nodeIdFor(shape);
+    if (id) hitIds.add(id);
+  }
+
+  // Also check bounding boxes of unlocked visible layers in case of vector strokes or transparency
+  for (let i = 0; i < state.layers.length; i++) {
+    const entry = state.layers[i];
+    if (entry.locked || entry.visible === false || !entry.node) continue;
+    if (hitIds.has(entry.id)) continue;
+    try {
+      if (typeof entry.node.getClientRect === "function") {
+        const box = entry.node.getClientRect({ relativeTo: state.stage });
+        if (box && pos.x >= box.x && pos.x <= box.x + box.width &&
+            pos.y >= box.y && pos.y <= box.y + box.height) {
+          hitIds.add(entry.id);
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Ensure current selection is included if unlocked and visible
+  if (!currentEntry.locked && currentEntry.visible !== false) {
+    hitIds.add(currentEntry.id);
+  }
+
+  // Map hits to unlocked layer entries in z-order (top-to-bottom)
+  // state.layers is already stored top-to-bottom (index 0 is top-most)
+  const hitEntries = state.layers.filter((entry) =>
+    !entry.locked && entry.visible !== false && hitIds.has(entry.id)
+  );
+
+  if (hitEntries.length < 2) return false;
+
+  const currentIdx = hitEntries.findIndex((e) => e.id === state.selectedId);
+  const nextIdx = currentIdx >= 0 ? (currentIdx + 1) % hitEntries.length : 0;
+  const nextEntry = hitEntries[nextIdx];
+
+  selectNode(nextEntry.id);
+  showLayerCycleToast(nextEntry.name, nextIdx + 1, hitEntries.length);
+  return true;
+}
+
+export function onTransformerPointerUp(e) {
+  if (!state.transformerDownPos || !state.selectedId || state.tool !== "select") {
+    state.transformerDownPos = null;
+    state.transformerDownStagePos = null;
+    return;
+  }
+  if (state.drawerJustDismissed || state.touchState.active || state.gestureState !== "idle") {
+    state.transformerDownPos = null;
+    state.transformerDownStagePos = null;
+    return;
+  }
+
+  const evt = (e && e.evt) ? e.evt : e;
+  const clientX = (evt && evt.clientX != null)
+    ? evt.clientX
+    : (evt && evt.changedTouches && evt.changedTouches[0] ? evt.changedTouches[0].clientX : null);
+  const clientY = (evt && evt.clientY != null)
+    ? evt.clientY
+    : (evt && evt.changedTouches && evt.changedTouches[0] ? evt.changedTouches[0].clientY : null);
+
+  let upPos = null;
+  if (clientX != null && clientY != null) {
+    upPos = { x: clientX, y: clientY };
+  } else if (state.stage) {
+    const p = state.stage.getPointerPosition();
+    if (p) upPos = { x: p.x, y: p.y };
+  }
+
+  const downPos = state.transformerDownPos;
+  const downStagePos = state.transformerDownStagePos;
+  state.transformerDownPos = null;
+  state.transformerDownStagePos = null;
+
+  if (upPos && downPos) {
+    const dist = Math.hypot(upPos.x - downPos.x, upPos.y - downPos.y);
+    if (dist < 4) {
+      const rawPos = (state.stage && state.stage.getPointerPosition()) || downStagePos;
+      cycleLayerSelection(rawPos);
+    }
+  }
+}
+
+export function toggleSelectionMoreActions() {
+  const moreActions = refs.selectionMoreActions || byId("selection-more-actions");
+  const btnMore = refs.btnNodeMore || byId("btn-node-more");
+  if (!moreActions) return;
+  const isOpen = moreActions.classList.toggle("open");
+  if (btnMore) btnMore.classList.toggle("active", isOpen);
+  positionZOrderChips();
+}
 
 export function initTransformer(layer) {
   const targetLayer = layer || state.layer;
@@ -30,6 +180,42 @@ export function initTransformer(layer) {
   });
   targetLayer.add(state.transformer);
 
+  state.transformer.on("pointerdown", function (e) {
+    if (state.tool !== "select" || !state.selectedId) {
+      state.transformerDownPos = null;
+      state.transformerDownStagePos = null;
+      return;
+    }
+    const shape = e.target;
+    const raw = (typeof shape.name === "function") ? shape.name() : (shape.name || "");
+    if (raw === "back") {
+      const evt = e.evt;
+      const clientX = (evt && evt.clientX != null)
+        ? evt.clientX
+        : (evt && evt.touches && evt.touches[0] ? evt.touches[0].clientX : null);
+      const clientY = (evt && evt.clientY != null)
+        ? evt.clientY
+        : (evt && evt.touches && evt.touches[0] ? evt.touches[0].clientY : null);
+      if (clientX != null && clientY != null) {
+        state.transformerDownPos = { x: clientX, y: clientY };
+      } else if (state.stage) {
+        const p = state.stage.getPointerPosition();
+        if (p) state.transformerDownPos = { x: p.x, y: p.y };
+      }
+      state.transformerDownStagePos = state.stage ? state.stage.getPointerPosition() : null;
+    } else {
+      state.transformerDownPos = null;
+      state.transformerDownStagePos = null;
+    }
+  });
+
+  state.transformer.on("transformstart dragstart", function () {
+    state.transformerDownPos = null;
+    state.transformerDownStagePos = null;
+  });
+
+  state.transformer.on("pointerup", onTransformerPointerUp);
+
   state.transformer.on("transformend", function () {
     const entry = state.selectedId && state.layerMap.get(state.selectedId);
     if (entry && entry.type === "text") {
@@ -47,6 +233,15 @@ export function initTransformer(layer) {
       state.layer.batchDraw();
     }
   });
+
+  const btnMore = refs.btnNodeMore || byId("btn-node-more");
+  if (btnMore) {
+    btnMore.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSelectionMoreActions();
+    });
+  }
 
   return state.transformer;
 }
@@ -223,8 +418,9 @@ export function positionZOrderChips() {
   let hudBottom = hudBox ? hudBox.bottom + 12 : (headerBox ? headerBox.bottom + 12 : 56);
   hudBottom = Math.max(hudBottom, 70);
 
-  const chipW = zOrderChips.offsetWidth || 208;
-  const chipH = zOrderChips.offsetHeight || 36;
+  const chipRect = zOrderChips.getBoundingClientRect();
+  const chipW = (chipRect && chipRect.width > 0) ? chipRect.width : (zOrderChips.offsetWidth || 208);
+  const chipH = (chipRect && chipRect.height > 0) ? chipRect.height : (zOrderChips.offsetHeight || 36);
   const halfW = chipW / 2;
   const box = selectionScreenRect();
 
@@ -288,6 +484,10 @@ export function hideZOrderChips() {
   if (!zOrderChips) return;
   zOrderChips.classList.remove("visible");
   zOrderChips.classList.add("hidden");
+  const moreActions = refs.selectionMoreActions || byId("selection-more-actions");
+  if (moreActions) moreActions.classList.remove("open");
+  const btnMore = refs.btnNodeMore || byId("btn-node-more");
+  if (btnMore) btnMore.classList.remove("active");
 }
 
 export function syncZOrderChips() {

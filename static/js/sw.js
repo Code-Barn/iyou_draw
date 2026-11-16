@@ -1,5 +1,5 @@
 // Service Worker for iyou_draw PWA
-const CACHE_NAME = 'iyou-draw-v1.1.0-' + Date.now();
+const CACHE_NAME = 'iyou-draw-v1.1.1-' + Date.now();
 
 const ASSETS_TO_CACHE = [
   '/',

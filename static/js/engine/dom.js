@@ -140,9 +140,12 @@ export function getStudioRefs() {
   const btnZOrderDown = byId("btn-zorder-down");
   const btnNodeLockRatio = byId("btn-node-lock-ratio");
   const lockRatioIcon = byId("lock-ratio-icon");
+  const btnNodeMore = byId("btn-node-more");
+  const selectionMoreActions = byId("selection-more-actions");
   const btnNodeMerge = byId("btn-node-merge");
   const btnNodeBakeSticker = byId("btn-node-bake-sticker");
   const btnNodeDelete = byId("btn-node-delete");
+  const layerCycleToast = byId("layer-cycle-toast");
   const stickerForgeModal = byId("sticker-forge-modal");
   const btnCloseForgeModal = byId("btn-close-forge-modal");
   const forgePreviewImg = byId("forge-preview-img");
@@ -179,8 +182,9 @@ export function getStudioRefs() {
     efBrightness, efBrightnessLabel, efContrast, efContrastLabel, efBlur, efBlurLabel,
     efGrayscale, efBlend, videoToolbar, vtPlay, vtMute, vtReplace, videoFileInput, toolVideo,
     mediaMaskToolbar, btnDockCollapse, btnDockBubble, btnDockSide, dockSideIcon, dockCollapseIcon,
-    zOrderChips, btnZOrderUp, btnZOrderDown, btnNodeLockRatio, lockRatioIcon, btnNodeMerge,
-    btnNodeBakeSticker, btnNodeDelete, stickerForgeModal, btnCloseForgeModal, forgePreviewImg,
+    zOrderChips, btnZOrderUp, btnZOrderDown, btnNodeLockRatio, lockRatioIcon, btnNodeMore,
+    selectionMoreActions, btnNodeMerge, btnNodeBakeSticker, btnNodeDelete, layerCycleToast,
+    stickerForgeModal, btnCloseForgeModal, forgePreviewImg,
     forgePreviewDims, forgeStickerName, btnForgeDownload, btnForgeVault, videoModeModal,
     btnVideoBackground, btnVideoFloating, btnCloseVideoMode, exportDurationSelect, exportDurationHint,
     exportProgress, exportProgressFill, storyModeHud, toolRail

@@ -142,8 +142,9 @@
           <div class="canvas-host" id="canvas-host"></div>
         </div>
         <div class="drop-hint" id="drop-hint">Drop an image or GIF anywhere</div>
+        <div id="layer-cycle-toast" class="layer-cycle-toast" hidden></div>
 
-        <!-- Contextual Selection Action Pill [ ▲ ] [ ▼ ] [ 🔒 ] [ ⤓ ] [ ⭐ ] [ ✕ ] -->
+        <!-- Contextual Selection Action Pill [ ▲ ] [ ▼ ] [ 🔒 ] [ ••• ] ( [ ⤓ ] [ ⭐ ] ) [ ✕ ] -->
         <div id="selection-zorder-chips" class="hidden fixed z-50 flex items-center gap-1 p-1 rounded-full bg-slate-900/90 backdrop-blur-md border border-white/20 shadow-2xl pointer-events-auto transition-all duration-150">
           <button type="button" id="btn-zorder-up" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition disabled:opacity-40 disabled:pointer-events-none" title="Bring Forward">
             ▲
@@ -155,12 +156,17 @@
           <button type="button" id="btn-node-lock-ratio" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition" title="Toggle Aspect Ratio Lock">
             <span id="lock-ratio-icon">🔒</span>
           </button>
-          <button type="button" id="btn-node-merge" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition disabled:opacity-40 disabled:pointer-events-none" title="Merge Down">
-            ⤓
+          <button type="button" id="btn-node-more" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition" title="More Actions">
+            •••
           </button>
-          <button type="button" id="btn-node-bake-sticker" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-amber-400 hover:text-amber-200 hover:bg-amber-400/10 active:scale-90 transition disabled:opacity-40 disabled:pointer-events-none" title="Bake into Baba Sticker">
-            ⭐
-          </button>
+          <div id="selection-more-actions" class="flex items-center gap-1">
+            <button type="button" id="btn-node-merge" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition disabled:opacity-40 disabled:pointer-events-none" title="Merge Down">
+              ⤓
+            </button>
+            <button type="button" id="btn-node-bake-sticker" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-amber-400 hover:text-amber-200 hover:bg-amber-400/10 active:scale-90 transition disabled:opacity-40 disabled:pointer-events-none" title="Bake into Baba Sticker">
+              ⭐
+            </button>
+          </div>
           <span class="w-[1px] h-3 bg-white/20"></span>
           <button type="button" id="btn-node-delete" class="w-7 h-7 flex items-center justify-center rounded-full text-xs font-bold text-rose-400 hover:text-rose-200 hover:bg-rose-500/20 active:scale-90 transition" title="Delete Layer">
             ✕

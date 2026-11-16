@@ -171,6 +171,10 @@ export const state = {
   gestureJustFinished: false,
   drawerJustDismissed: false,
 
+  // Transformer underdraw tap-cycling tracking:
+  transformerDownPos: null,
+  transformerDownStagePos: null,
+
   pendingVideoFile: null,
   currentForgeData: null,
   zOrderRafId: null,
