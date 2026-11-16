@@ -4,6 +4,7 @@ import { refs } from "./dom.js";
 import { state, clamp } from "./state.js";
 import { findActiveVideoElement } from "./video.js";
 import { buildManifest, saveProject } from "./history.js";
+import { startAudioForExport, stopAudioPlayback, hasActiveAudioBed } from "./audio.js";
 
 export const RECORD_DURATION = 4000;
 
@@ -220,7 +221,33 @@ export function exportAnimatedLoop(targetDuration) {
     return;
   }
 
-  const stream = recCanvas.captureStream(30);
+  const videoStream = recCanvas.captureStream(30);
+  const videoTrack = (videoStream && typeof videoStream.getVideoTracks === "function")
+    ? videoStream.getVideoTracks()[0]
+    : null;
+
+  let stream = videoStream;
+  let startedAudio = false;
+
+  if (hasActiveAudioBed()) {
+    const audioTrack = startAudioForExport();
+    if (audioTrack && videoTrack && typeof window.MediaStream === "function") {
+      startedAudio = true;
+      stream = new MediaStream([videoTrack, audioTrack]);
+      const audioCandidates = [
+        "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm",
+        "video/mp4",
+      ];
+      for (let i = 0; i < audioCandidates.length; i++) {
+        if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(audioCandidates[i])) {
+          mime = audioCandidates[i];
+          break;
+        }
+      }
+    }
+  }
 
   const recorder = new MediaRecorder(stream, {
     mimeType: mime,
@@ -254,6 +281,9 @@ export function exportAnimatedLoop(targetDuration) {
     clearInterval(timer);
     if (pumpId) cancelAnimationFrame(pumpId);
     state.videoRecording = false;
+    if (startedAudio) {
+      stopAudioPlayback();
+    }
     if (state.transformer) {
       state.transformer.visible(prevTransVis);
     }

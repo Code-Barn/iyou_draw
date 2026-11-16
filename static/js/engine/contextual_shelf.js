@@ -5,6 +5,7 @@ import { state } from "./state.js";
 import { deselect } from "./transformer.js";
 import { loadBabaCatalog, loadBabaVault } from "./baba.js";
 import { fitStage } from "./viewport.js";
+import { closeAudioPopover } from "./audio.js";
 
 export function updateContextualShelf() {
   const contextualShelf = refs.contextualShelf;
@@ -200,4 +201,5 @@ export function dismissDrawers(e) {
   toggleLayersPanel(false);
   toggleBabaPanel(false);
   closeShapesPanel();
+  closeAudioPopover();
 }

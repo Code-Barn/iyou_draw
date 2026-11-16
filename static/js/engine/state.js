@@ -174,6 +174,7 @@ export const state = {
   // Transformer underdraw tap-cycling tracking:
   transformerDownPos: null,
   transformerDownStagePos: null,
+  selectedFilterEntry: null,
 
   pendingVideoFile: null,
   currentForgeData: null,

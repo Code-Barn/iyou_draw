@@ -51,6 +51,10 @@ class StudioViewTests(TestCase):
         self.assertContains(response, 'id="video-mode-modal"')
         self.assertContains(response, 'id="effects-toolbar"')
         self.assertContains(response, 'id="eraser-toolbar"')
+        self.assertContains(response, 'id="btn-story-audio"')
+        self.assertContains(response, 'id="btn-open-audio"')
+        self.assertContains(response, 'id="audio-bed-popover"')
+        self.assertContains(response, 'id="filter-preset-strip"')
 
     def test_studio_css_contains_safe_area_insets(self):
         from pathlib import Path
@@ -190,6 +194,44 @@ class ProjectSaveTests(TestCase):
         self.assertEqual(project.manifest_data["layers"][0]["clipMask"], "circle")
         self.assertEqual(project.manifest_data["layers"][1]["clipMask"], "star")
         self.assertEqual(project.manifest_data["layers"][2]["clipMask"], "squircle")
+
+    def test_save_persists_audio_bed_and_filter_preset(self):
+        manifest = {
+            "version": 1,
+            "canvas": {"width": 1080, "height": 1920, "aspectRatio": "9:16"},
+            "audioBed": {
+                "mode": "preset",
+                "presetId": "lofi",
+                "name": "Lo-Fi Chill",
+                "volume": 0.75,
+            },
+            "layers": [
+                {
+                    "id": "layer-filter-photo",
+                    "type": "image",
+                    "name": "Filtered Photo",
+                    "src": "https://example.com/photo.png",
+                    "filterPreset": "kaleidoscope",
+                },
+                {
+                    "id": "layer-cyber-video",
+                    "type": "video",
+                    "name": "Cyber Video",
+                    "src": "https://example.com/clip.mp4",
+                    "filterPreset": "cyber",
+                },
+            ],
+        }
+        response = self._post_json(self._payload(title="Audio & Filter Showcase", manifest_data=manifest))
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        project = CanvasProject.objects.get(pk=body["project_id"])
+        self.assertIn("audioBed", project.manifest_data)
+        self.assertEqual(project.manifest_data["audioBed"]["mode"], "preset")
+        self.assertEqual(project.manifest_data["audioBed"]["presetId"], "lofi")
+        self.assertEqual(project.manifest_data["audioBed"]["volume"], 0.75)
+        self.assertEqual(project.manifest_data["layers"][0]["filterPreset"], "kaleidoscope")
+        self.assertEqual(project.manifest_data["layers"][1]["filterPreset"], "cyber")
 
     def test_save_defaults_title_and_manifest(self):
         response = self._post_json(

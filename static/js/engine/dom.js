@@ -164,6 +164,21 @@ export function getStudioRefs() {
   const storyModeHud = byId("story-mode-hud");
   const toolRail = byId("tool-rail");
 
+  const btnStoryAudio = byId("btn-story-audio");
+  const btnOpenAudio = byId("btn-open-audio");
+  const audioBedPopover = byId("audio-bed-popover");
+  const btnCloseAudioPopover = byId("btn-close-audio-popover");
+  const audioBedFileInput = byId("audio-bed-file-input");
+  const audioBedActiveBar = byId("audio-bed-active-bar");
+  const btnAudioPreview = byId("btn-audio-preview");
+  const audioBedTrackName = byId("audio-bed-track-name");
+  const audioBedVolume = byId("audio-bed-volume");
+  const btnAudioClear = byId("btn-audio-clear");
+  const filterPresetStrip = byId("filter-preset-strip");
+  const btnMediaOpenFilters = byId("btn-media-open-filters");
+  const btnVideoOpenFilters = byId("btn-video-open-filters");
+  const btnCloseEffectsToolbar = byId("btn-close-effects-toolbar");
+
   _refs = {
     body, host, workspace, layerList, layerCount, layerCountDrawer, layersPanel, layersScrim,
     btnCloseLayers, layersEmpty, titleInput, saveStatus, zoomLabel, fileInput, ratioGroup,
@@ -187,7 +202,10 @@ export function getStudioRefs() {
     stickerForgeModal, btnCloseForgeModal, forgePreviewImg,
     forgePreviewDims, forgeStickerName, btnForgeDownload, btnForgeVault, videoModeModal,
     btnVideoBackground, btnVideoFloating, btnCloseVideoMode, exportDurationSelect, exportDurationHint,
-    exportProgress, exportProgressFill, storyModeHud, toolRail
+    exportProgress, exportProgressFill, storyModeHud, toolRail,
+    btnStoryAudio, btnOpenAudio, audioBedPopover, btnCloseAudioPopover, audioBedFileInput,
+    audioBedActiveBar, btnAudioPreview, audioBedTrackName, audioBedVolume, btnAudioClear,
+    filterPresetStrip, btnMediaOpenFilters, btnVideoOpenFilters, btnCloseEffectsToolbar
   };
   return _refs;
 }

@@ -5,7 +5,7 @@ import { state, uid, shapeIcons } from "./state.js";
 import { applyLayerClipMask, hideMediaMaskToolbar } from "./clipping.js";
 import { layoutPill, hideTextToolbar } from "./typography.js";
 import { hideShapeToolbar } from "./shapes.js";
-import { hideEffectsToolbar } from "./effects.js";
+import { showEffectsToolbar, hideEffectsToolbar, applyFilterPreset } from "./effects.js";
 import { hideVideoToolbar } from "./video.js";
 import { selectNode, deselect, hideZOrderChips, syncZOrderChips } from "./transformer.js";
 import { pushHistory } from "./history.js";
@@ -40,11 +40,15 @@ export function addEntry(type, name, node, extra, opts) {
     locked: false,
     lockAspectRatio: defaultLock,
     clipMask: (extra && extra.clipMask) || "none",
+    filterPreset: (extra && extra.filterPreset) || "none",
     node: node,
   }, extra || {});
 
   if (entry.clipMask && entry.clipMask !== "none") {
     applyLayerClipMask(entry, entry.clipMask);
+  }
+  if (entry.filterPreset && entry.filterPreset !== "none") {
+    applyFilterPreset(entry, entry.filterPreset, false);
   }
   if (typeof node.id === "function" && !node.id()) node.id(entry.id);
   state.layerMap.set(entry.id, entry);
@@ -356,6 +360,15 @@ export function renderLayers() {
     if (!entry.isBackground) {
       controls.appendChild(layerBtn("⭐", "Bake to Sticker", () => {
         bakeToSticker(entry.id);
+      }));
+    }
+    if (entry.type === "image" || entry.type === "gif" || entry.type === "video" || entry.isBackground || entry.type === "sticker") {
+      controls.appendChild(layerBtn("✨", "Filters", (e) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        if (!entry.locked && !entry.isBackground) {
+          selectNode(entry.id);
+        }
+        showEffectsToolbar(entry);
       }));
     }
     controls.appendChild(layerBtn(entry.locked ? "🔒" : "🔓", entry.locked ? "Unlock" : "Lock", () => {

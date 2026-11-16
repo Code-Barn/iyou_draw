@@ -12,6 +12,7 @@ import { applyLayerClipMask } from "./clipping.js";
 import { pendingBlossomReady, loadImage, parseGif, tick } from "./baba.js";
 import { showVideoToolbar } from "./video.js";
 import { setTool } from "./contextual_shelf.js";
+import { serializeAudioBed, restoreAudioBed } from "./audio.js";
 
 export function snapshotState() {
   return JSON.stringify(buildManifest());
@@ -85,6 +86,7 @@ export function serializeEntry(entry) {
     locked: entry.locked,
     lockAspectRatio: Boolean(entry.lockAspectRatio),
     clipMask: entry.clipMask || "none",
+    filterPreset: entry.filterPreset || "none",
   };
   const base = ["x", "y", "width", "height", "rotation", "scaleX", "scaleY", "opacity"];
 
@@ -229,11 +231,16 @@ export function buildManifest() {
   const canvasMeta = { width: state.canvasW, height: state.canvasH, aspectRatio: state.aspectRatio };
   if (state.backgroundFill) canvasMeta.backgroundColor = state.backgroundFill;
 
-  return {
+  const manifest = {
     version: 1,
     canvas: canvasMeta,
     layers: manifestLayers,
   };
+  const audioBed = serializeAudioBed();
+  if (audioBed && audioBed.mode && audioBed.mode !== "none") {
+    manifest.audioBed = audioBed;
+  }
+  return manifest;
 }
 
 export function csrfToken() {
@@ -387,6 +394,11 @@ export function restoreManifest(manifest) {
   (manifest.layers || []).slice().reverse().forEach(createNodeFromAttrs);
   reapplyZOrder();
   renderLayers();
+  if (manifest.audioBed) {
+    restoreAudioBed(manifest.audioBed);
+  } else {
+    restoreAudioBed(null);
+  }
 }
 
 export function hydrateStickerPoster(node, a) {
@@ -705,6 +717,8 @@ export function createNodeFromAttrs(a) {
   wireHistoryEvents(node);
   layoutPill(node);
   const extra = {};
+  if (a.clipMask) extra.clipMask = a.clipMask;
+  if (a.filterPreset) extra.filterPreset = a.filterPreset;
   if (a.type === "text") {
     extra.textNode = node.textNode || node;
     extra.background = a.background || null;

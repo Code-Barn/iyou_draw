@@ -83,6 +83,7 @@
       <button type="button" id="btn-story-redo" class="pointer-events-auto w-7 h-7 flex items-center justify-center rounded-full text-slate-200 hover:text-white hover:bg-white/10 active:scale-90 transition text-xs" title="Redo">↪</button>
       <span class="w-[1px] h-3.5 bg-slate-700"></span>
       <button type="button" id="btn-story-save" class="pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 active:scale-95 transition" title="Save Collage">💾</button>
+      <button type="button" id="btn-story-audio" class="pointer-events-auto flex items-center justify-center w-7 h-7 rounded-full text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/10 active:scale-95 transition" title="Soundtrack Bed">🎵</button>
       <button type="button" id="btn-story-export" class="pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold text-fuchsia-400 hover:text-fuchsia-300 hover:bg-fuchsia-500/10 active:scale-95 transition" title="Export">↗</button>
     </div>
 
@@ -130,6 +131,9 @@
         <button id="btn-clear" class="btn btn-danger btn-hud" title="Clear canvas">Clear</button>
         <button id="btn-save" class="btn btn-primary btn-hud" title="Save to server">Save</button>
         <span id="save-status" class="save-status"></span>
+        <button type="button" id="btn-open-audio" class="btn btn-hud flex items-center gap-1.5" title="Soundtrack Bed">
+          <span class="btn-icon">🎵</span> <span class="hidden md:inline">Audio</span>
+        </button>
         <button id="btn-open-export" class="btn btn-export" title="Export &amp; Share Artwork">
           Export <span class="dropdown-arrow">▾</span>
         </button>
@@ -173,6 +177,53 @@
           </button>
         </div>
       </section>
+    </div>
+
+    <!-- Floating Soundtrack Bed Popover -->
+    <div id="audio-bed-popover" class="audio-bed-popover" hidden>
+      <div class="audio-popover-head">
+        <div class="flex items-center gap-2">
+          <span class="text-base">🎵</span>
+          <h3 class="text-sm font-bold text-slate-100">Soundtrack Bed</h3>
+        </div>
+        <button type="button" id="btn-close-audio-popover" class="audio-popover-close" title="Close soundtrack panel" aria-label="Close soundtrack panel">✕</button>
+      </div>
+
+      <div class="audio-popover-body">
+        <div class="audio-preset-group">
+          <span class="audio-section-label">Preset Synth Loops:</span>
+          <div class="audio-preset-pills">
+            <button type="button" class="btn-audio-pill" data-audio-preset="lofi" title="Lo-Fi Chill (82 BPM)">
+              ☕ Lo-Fi Chill
+            </button>
+            <button type="button" class="btn-audio-pill" data-audio-preset="cyber" title="Cyber Pulse (118 BPM)">
+              ⚡ Cyber Pulse
+            </button>
+            <button type="button" class="btn-audio-pill" data-audio-preset="cosmic" title="Cosmic Pad (Ambient)">
+              🌌 Cosmic Pad
+            </button>
+          </div>
+        </div>
+
+        <div class="audio-upload-group">
+          <label for="audio-bed-file-input" class="audio-upload-label" title="Upload custom MP3 or WAV">
+            <span>📁 Upload MP3 / WAV</span>
+          </label>
+          <input type="file" id="audio-bed-file-input" accept="audio/*" hidden>
+        </div>
+
+        <div id="audio-bed-active-bar" class="audio-active-bar" hidden>
+          <div class="audio-active-meta">
+            <button type="button" id="btn-audio-preview" class="btn-audio-play" title="Play / Pause soundtrack">▶ Preview</button>
+            <span id="audio-bed-track-name" class="audio-track-name">Track Name</span>
+            <button type="button" id="btn-audio-clear" class="btn-audio-clear" title="Remove soundtrack">✕</button>
+          </div>
+          <div class="audio-volume-row">
+            <span class="text-xs text-slate-400">Vol</span>
+            <input type="range" id="audio-bed-volume" min="0" max="100" value="80" class="audio-volume-slider" title="Volume">
+          </div>
+        </div>
+      </div>
     </div>
 
     <div id="baba-panel" class="drawer-panel baba-panel" hidden>
@@ -513,7 +564,18 @@
       </div>
 
       <div id="effects-toolbar" class="shelf-toolbar effects-toolbar" hidden>
-        <span class="video-toolbar-title">Effects &amp; Blend</span>
+        <div class="effects-head flex items-center justify-between gap-2 mb-1 w-full">
+          <span class="video-toolbar-title">Filters &amp; Effects</span>
+          <button type="button" id="btn-close-effects-toolbar" class="close-btn text-xs text-slate-400 hover:text-white px-1.5 py-0.5 rounded" title="Close effects">✕</button>
+        </div>
+        <div id="filter-preset-strip" class="filter-preset-strip flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none mb-1">
+          <button type="button" class="filter-preset-btn active" data-filter-preset="none">Normal</button>
+          <button type="button" class="filter-preset-btn" data-filter-preset="kaleidoscope">🔮 Kaleidoscope</button>
+          <button type="button" class="filter-preset-btn" data-filter-preset="cyber">⚡ Cyber Neon</button>
+          <button type="button" class="filter-preset-btn" data-filter-preset="vhs">📼 Retro VHS</button>
+          <button type="button" class="filter-preset-btn" data-filter-preset="duotone">🌗 Duotone</button>
+          <button type="button" class="filter-preset-btn" data-filter-preset="psychedelic">🌀 Psychedelic</button>
+        </div>
         <label>Brightness
           <input id="ef-brightness" type="range" min="-100" max="100" value="0">
           <span id="ef-brightness-label" class="effect-value">0</span>
@@ -545,6 +607,7 @@
         <button type="button" class="btn" id="vt-play" title="Play / Pause">Pause</button>
         <button type="button" class="btn" id="vt-mute" title="Toggle sound">Mute</button>
         <button type="button" class="btn" id="vt-replace" title="Replace the video source">Replace Video</button>
+        <button type="button" class="btn flex items-center gap-1 font-semibold text-fuchsia-300 bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-500/40" id="btn-video-open-filters" title="Open Effects &amp; Filters">✨ Filters</button>
       </div>
 
       <div id="media-mask-toolbar" class="shelf-toolbar flex items-center gap-2 py-1 px-2.5 overflow-x-auto scrollbar-none" hidden>
@@ -555,6 +618,7 @@
           <button type="button" class="mask-opt-btn px-2 py-1 rounded text-xs text-slate-300 hover:text-white transition" data-mask="squircle">▢ Squircle</button>
           <button type="button" class="mask-opt-btn px-2 py-1 rounded text-xs text-slate-300 hover:text-white transition" data-mask="star">⭐ Star</button>
         </div>
+        <button type="button" id="btn-media-open-filters" class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-fuchsia-600/30 hover:bg-fuchsia-600/50 text-fuchsia-200 border border-fuchsia-500/40 transition flex-shrink-0" title="Open Effects &amp; Filters">✨ Filters</button>
       </div>
     </div>
 

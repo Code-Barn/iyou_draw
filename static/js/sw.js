@@ -1,5 +1,5 @@
 // Service Worker for iyou_draw PWA
-const CACHE_NAME = 'iyou-draw-v1.1.1-' + Date.now();
+const CACHE_NAME = 'iyou-draw-v1.2.0-' + Date.now();
 
 const ASSETS_TO_CACHE = [
   '/',
@@ -18,6 +18,7 @@ const ASSETS_TO_CACHE = [
   '/static/js/engine/clipping.js',
   '/static/js/engine/baba.js',
   '/static/js/engine/effects.js',
+  '/static/js/engine/audio.js',
   '/static/js/engine/video.js',
   '/static/js/engine/history.js',
   '/static/js/engine/export.js',

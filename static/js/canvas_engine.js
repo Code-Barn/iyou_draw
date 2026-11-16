@@ -13,6 +13,8 @@ import { loadProject, restoreAutosaveDraft, seedHistory, writeAutosaveDraft, cop
 import { mergeDown } from "./engine/layers.js";
 import { applyLayerClipMask } from "./engine/clipping.js";
 import { bindStageEvents, bindWorkspaceGestures, bindStudioToolbar } from "./engine/gestures.js";
+import { initAudioUI } from "./engine/audio.js";
+import { initEffectsToolbar } from "./engine/effects.js";
 
 // Preserve Global Hooks for tests, console access, and backwards compatibility
 window.PROJECT_ID = state.projectId;
@@ -54,6 +56,8 @@ export function boot() {
   setBrushStyle("standard");
   renderRecentColors();
   initBabaDrawerTab();
+  initAudioUI();
+  initEffectsToolbar();
 
   const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.get("new") === "true") {
