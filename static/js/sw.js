@@ -1,11 +1,29 @@
 // Service Worker for iyou_draw PWA
-const CACHE_NAME = 'iyou-draw-v1.0.5-' + Date.now();
+const CACHE_NAME = 'iyou-draw-v1.1.0-' + Date.now();
 
 const ASSETS_TO_CACHE = [
   '/',
   '/static/css/output.css',
   '/static/css/studio.css',
   '/static/js/canvas_engine.js',
+  '/static/js/engine/dom.js',
+  '/static/js/engine/state.js',
+  '/static/js/engine/viewport.js',
+  '/static/js/engine/layers.js',
+  '/static/js/engine/transformer.js',
+  '/static/js/engine/drawing.js',
+  '/static/js/engine/bucket.js',
+  '/static/js/engine/typography.js',
+  '/static/js/engine/shapes.js',
+  '/static/js/engine/clipping.js',
+  '/static/js/engine/baba.js',
+  '/static/js/engine/effects.js',
+  '/static/js/engine/video.js',
+  '/static/js/engine/history.js',
+  '/static/js/engine/export.js',
+  '/static/js/engine/story_mode.js',
+  '/static/js/engine/contextual_shelf.js',
+  '/static/js/engine/gestures.js',
   '/static/manifest.json',
   '/static/img/favicon.png',
   '/static/img/logo_square.png',
