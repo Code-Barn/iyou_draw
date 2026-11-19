@@ -43,6 +43,10 @@ OIDC_RP_CLIENT_ID = env("OIDC_RP_CLIENT_ID", default="iyou-draw-satellite-client
 OIDC_RP_CLIENT_SECRET = None  # Secretless PKCE
 OIDC_RP_SIGN_ALGO = "RS256"
 IDP_BASE_PUBLIC_URL = env("IDP_BASE_PUBLIC_URL", default="https://iyou.me")
+
+# Federated logout redirect & loop-safe prompt=none silent SSO defaults
+IDP_LOGOUT_RETURN_URL = env.str("IDP_LOGOUT_RETURN_URL", default="/")
+SSO_SILENT_ENABLED = env.bool("SSO_SILENT_ENABLED", default=True)
 OIDC_OP_AUTHORIZATION_ENDPOINT = env(
     "OIDC_OP_AUTHORIZATION_ENDPOINT",
     default=f"{IDP_BASE_PUBLIC_URL}/openid/authorize/",
@@ -100,6 +104,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.core.auth_pkce.SilentSSOMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
